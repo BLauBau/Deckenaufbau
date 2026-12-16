@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckencheck – Holzbalkendecke</title>
+<style>
+  :root{
+    --blau:#1f5fa8; --blau-hell:#e6f0fb; --gruen:#2e8b57; --rot:#c0392b;
+    --text:#1d2733; --grau:#6b7785; --papier:#fffdf6; --rand:#d5dde6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Calibri,"Segoe UI",Carlito,Arial,sans-serif;color:var(--text);background:#eef2f6;font-size:17px}
+  header{position:sticky;top:0;z-index:5;background:var(--blau);color:#fff;display:flex;align-items:center;gap:12px;padding:8px 14px;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0;flex:1;white-space:nowrap}
+  .prog{display:flex;align-items:center;gap:8px;font-size:15px}
+  .bar{width:120px;height:10px;background:rgba(255,255,255,.3);border-radius:6px;overflow:hidden}
+  .bar>i{display:block;height:100%;background:#ffd54a;width:0;transition:width .4s}
+  main{max-width:1100px;margin:0 auto;padding:14px}
+  .btn{font:inherit;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;background:var(--blau);color:#fff;font-weight:600}
+  .btn:hover{filter:brightness(1.1)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--blau);border:2px solid var(--blau)}
+  header .btn{background:#fff;color:var(--blau);padding:6px 12px}
+  .panel{background:#fff;border-radius:14px;padding:22px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .center{text-align:center}
+  input[type=text],textarea{font:inherit;width:100%;padding:10px;border:2px solid var(--rand);border-radius:10px}
+  textarea{min-height:120px;resize:vertical}
+
+  /* Karte */
+  .map svg{width:100%;height:auto;display:block;border-radius:14px;background:#cfe3c2}
+  .bld{cursor:pointer}
+  .bld:hover .body{filter:brightness(1.08)}
+  .bld.locked{opacity:.55;cursor:not-allowed}
+  #token{transition:transform .9s ease-in-out}
+  .maphint{margin:10px 2px;color:var(--grau)}
+
+  /* Szene */
+  .scene-top{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+  .scene-top h2{margin:0;font-size:22px;flex:1}
+  .count{background:var(--blau-hell);color:var(--blau);padding:4px 10px;border-radius:20px;font-weight:700}
+  .scene{position:relative;width:100%;aspect-ratio:16/10;min-height:360px;border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+  .scene>svg.bg{position:absolute;inset:0;width:100%;height:100%}
+  .bubble{position:absolute;left:50%;top:3%;transform:translateX(-50%);width:min(560px,88%);background:#fff;border-radius:12px;padding:8px 14px;font-size:15px;box-shadow:0 2px 8px rgba(0,0,0,.15);text-align:center}
+  .obj{position:absolute;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);border:3px solid var(--blau);border-radius:14px;padding:6px 8px 4px;cursor:pointer;text-align:center;min-width:86px;max-width:130px;font:inherit;font-size:13px;line-height:1.15;color:var(--text);box-shadow:0 3px 8px rgba(0,0,0,.2);animation:pulse 2.2s infinite}
+  .obj .ic{display:block;font-size:30px;line-height:1.1}
+  .obj.got{border-color:var(--gruen);animation:none;opacity:.85}
+  .obj.got::after{content:"✓";position:absolute;top:-10px;right:-10px;background:var(--gruen);color:#fff;border-radius:50%;width:22px;height:22px;font-size:14px;line-height:22px}
+  .obj.flavor{border-color:#9aa6b2;animation:none}
+  .obj.lock{border-color:#9aa6b2;animation:none;opacity:.7}
+  @keyframes pulse{0%,100%{box-shadow:0 3px 8px rgba(0,0,0,.2),0 0 0 0 rgba(31,95,168,.5)}50%{box-shadow:0 3px 8px rgba(0,0,0,.2),0 0 0 8px rgba(31,95,168,0)}}
+
+  /* Modal */
+  #modal{position:fixed;inset:0;background:rgba(10,20,35,.55);display:none;align-items:center;justify-content:center;z-index:20;padding:14px}
+  #modal.on{display:flex}
+  .card{background:var(--papier);border-radius:16px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:22px 24px;box-shadow:0 10px 30px rgba(0,0,0,.35);border-top:8px solid var(--blau)}
+  .card h3{margin:0 0 4px;font-size:23px}
+  .card .tag{display:inline-block;font-size:13px;background:var(--blau-hell);color:var(--blau);padding:2px 10px;border-radius:20px;margin-bottom:8px;font-weight:700}
+  .card .big{font-size:44px;float:right;margin-left:10px}
+  .card p{line-height:1.45;margin:8px 0}
+  .card ol.layers{background:#fff;border:1px solid var(--rand);border-radius:10px;padding:8px 8px 8px 34px;margin:8px 0}
+  .card ol.layers li{padding:2px 0}
+  .card .foot{text-align:right;margin-top:14px;clear:both}
+  .zettel{background:#fff7a8;border-top:0;transform:rotate(-1deg);font-family:"Segoe Print","Comic Sans MS",cursive}
+  .zettel p{font-size:17px}
+
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#263445;color:#fff;padding:10px 18px;border-radius:12px;opacity:0;transition:opacity .3s;z-index:30;max-width:90%;text-align:center}
+  #toast.on{opacity:1}
+
+  /* Notizbuch */
+  .nb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .nb{background:var(--papier);border-radius:12px;padding:12px 14px;border-left:6px solid var(--blau);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+  .nb h4{margin:0 0 4px;font-size:17px}
+  .nb p{margin:6px 0;font-size:15px;line-height:1.4}
+  .nb ol.layers{font-size:14px;padding-left:22px;margin:4px 0}
+  .nb.miss{border-left-color:#b9c2cc;color:#9aa6b2;background:#f6f8fa}
+  .nb .tag{font-size:12px;color:var(--blau);font-weight:700}
+
+  /* Mappe / Schichtenbau */
+  .steps{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .steps span{padding:4px 10px;border-radius:20px;background:#dfe6ee;font-size:14px}
+  .steps span.on{background:var(--blau);color:#fff}
+  .steps span.ok{background:var(--gruen);color:#fff}
+  .builder{display:grid;grid-template-columns:1fr 1.3fr;gap:16px}
+  @media (max-width:760px){.builder{grid-template-columns:1fr}.scene{aspect-ratio:3/4}.obj{min-width:0;width:19%;max-width:none;padding:4px 2px 3px;font-size:10.5px;hyphens:auto;overflow-wrap:anywhere;border-width:2px}.obj .ic{font-size:22px}.bubble{font-size:13px;top:2%}}
+  .pool{display:flex;flex-direction:column;gap:8px}
+  .pool button{font:inherit;text-align:left;padding:9px 12px;border-radius:10px;border:2px solid var(--blau);background:#fff;cursor:pointer}
+  .pool button:hover{background:var(--blau-hell)}
+  .section{border:2px solid #444;border-radius:4px;background:#fff;overflow:hidden}
+  .layer{display:flex;align-items:center;padding:0 10px;font-size:14px;font-weight:600;border-bottom:1px solid rgba(0,0,0,.25);cursor:pointer;position:relative}
+  .layer:hover{outline:3px solid var(--blau);outline-offset:-3px}
+  .layer.ok{outline:3px solid var(--gruen);outline-offset:-3px}
+  .layer.bad{outline:3px solid var(--rot);outline-offset:-3px}
+  .layer.bad::after{content:"✗";position:absolute;right:10px;color:var(--rot);font-size:20px}
+  .layer.ok::after{content:"✓";position:absolute;right:10px;color:var(--gruen);font-size:20px}
+  .layer .lab{background:rgba(255,255,255,.85);padding:1px 6px;border-radius:5px}
+  .slot{height:30px;border-bottom:1px dashed #b9c2cc;background:repeating-linear-gradient(45deg,#fafbfc,#fafbfc 8px,#f0f3f6 8px,#f0f3f6 16px)}
+  .msg{margin-top:10px;padding:10px 14px;border-radius:10px;display:none}
+  .msg.on{display:block}
+  .msg.good{background:#e3f4ea;color:#1c5f3a}
+  .msg.bad{background:#fbe7e5;color:#8a2a20}
+  .side-note{font-size:14px;color:var(--grau);margin:6px 0 0}
+
+  /* Quiz */
+  .opts{display:grid;gap:10px;margin-top:12px}
+  .opts button{font:inherit;text-align:left;padding:12px 14px;border-radius:10px;border:2px solid var(--rand);background:#fff;cursor:pointer}
+  .opts button:hover{border-color:var(--blau)}
+  .opts button.right{border-color:var(--gruen);background:#e3f4ea}
+  .opts button.wrong{border-color:var(--rot);background:#fbe7e5}
+
+  /* Urkunde */
+  .cert{background:var(--papier);border:6px double var(--blau);border-radius:14px;padding:26px;text-align:center}
+  .cert h2{color:var(--blau);font-size:28px;margin:4px 0}
+  .cert blockquote{text-align:left;background:#fff;border-left:5px solid var(--blau);margin:14px 0;padding:10px 14px;font-style:italic}
+  footer{text-align:center;color:var(--grau);font-size:13px;padding:20px}
+  footer a{color:var(--grau);cursor:pointer;text-decoration:underline}
+
+  @media print{
+    header,footer,.noprint,.btn{display:none!important}
+    body{background:#fff}
+    .nb{break-inside:avoid;box-shadow:none;border:1px solid #999}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🪵 Deckencheck</h1>
+  <div class="prog"><span id="progText">0 / 0 Infos</span><div class="bar"><i id="progBar"></i></div></div>
+  <button class="btn" id="btnMap">🗺️ Karte</button>
+  <button class="btn" id="btnBook">📒 Notizbuch</button>
+</header>
+
+<main id="view"></main>
+
+<div id="modal"><div class="card" id="modalCard"></div></div>
+<div id="toast"></div>
+
+<footer>Lernfeld 5 · Holzbalkendecke: Aufbau und Tragfunktion · <a id="reset">Spiel zurücksetzen</a></footer>
+
+<script src="game.js"></script>
+</body>
+</html>
