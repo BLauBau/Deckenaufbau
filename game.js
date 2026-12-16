@@ -1,613 +1,643 @@
 'use strict';
-/* Deckencheck – Minispiel Holzbalkendecke (Lernfeld 5, BGJ Zimmerer)
-   Inhalte nach Fachbuch "Lernfeld Bautechnik Zimmerer", Kap. 10, S. 154–160.
-   Speicherstand liegt im Browser (localStorage). */
+/* Rundgang ZIM10 GmbH – Holzbalkendecke für Familie Hofmann
+   Pixelspiel: im Betrieb Infos sammeln (8 Notizen), Schichten stapeln, Familie beraten. */
+(function () {
+  const T = 16, COLS = 20, ROWS = 14, SC = 3;
+  const MAP = [
+    '####################',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '###.#####.######.###',
+    '#..................#',
+    '#..................#',
+    '###.######.#####.###',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '#.....#......#.....#',
+    '####################'
+  ];
+  const $ = id => document.getElementById(id);
+  const cv = $('game'); cv.width = COLS * T * SC; cv.height = ROWS * T * SC;
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
 
-const KEY = 'deckencheck_v1';
+  /* ---------- Inhalte ---------- */
+  const NOTES = [
+    { id: 1, t: 'Luftschall und Trittschall', w: 'Infowand im Flur',
+      n: 'Luftschall (Sprache, Musik) braucht Masse, also schwere Schichten wie Zementestrich und Betonplatten. Trittschall (Schritte) braucht Federn und Trennen, also Trittschalldämmung und eine Unterdecke an Federbügeln.' },
+    { id: 2, t: 'Wohnungstrenndecke', w: 'Infowand im Flur',
+      n: "Die Großeltern haben unten eine eigene Wohnung. Die Decke ist also eine Wohnungstrenndecke. Luftschalldämm-Maß R'w mindestens 54 dB, Trittschallpegel L'n,w höchstens 50 dB." },
+    { id: 3, t: 'Schallbrücken', w: 'Thomas in der Werkstatt',
+      n: 'Eine Schallbrücke ist eine starre Verbindung, über die der Schall an der Dämmung vorbeiläuft. Der Randdämmstreifen trennt den Estrich von der Wand. Federbügel trennen die Unterdecke von den Balken.' },
+    { id: 4, t: 'Brandschutz', w: 'Fachzeitschrift im Pausenraum',
+      n: 'Die Decke muss mindestens F30 erreichen, also 30 Minuten einem Brand standhalten. Abgehängt schützt die Gipsplatte die Balken. Bei sichtbaren Balken braucht es einen ausreichend großen Querschnitt.' },
+    { id: 5, t: 'Fußbodenaufbau', w: 'Lager, Regal 1',
+      n: 'Von oben: Bodenbelag, Zementestrich 50 mm mit Fußbodenheizung, Trennlage aus PE-Folie, Trittschalldämmung 30 mm. Rundum an der Wand der Randdämmstreifen.' },
+    { id: 6, t: 'Masse und Tragwerk', w: 'Lager, Regal 2',
+      n: 'Betonplatten 50 mm bringen Masse gegen Luftschall. Darunter die OSB-Platte 22 mm, bei sichtbaren Balken stattdessen eine Sichtschalung 25 mm. Die Holzbalken (z. B. 12/22 cm) tragen alles.' },
+    { id: 7, t: 'Unterdecke', w: 'Lager, Regal 3',
+      n: 'Nur bei der abgehängten Decke. Hohlraumdämmung 100 mm zwischen den Balken, Federbügel mit Lattung 24 mm, unten eine Gipsplatte 12,5 mm.' },
+    { id: 8, t: 'Zwei Wege und die Optik', w: 'Musterwand im Schauraum',
+      n: 'Abgehängt: besserer Schall- und Brandschutz, Leitungen verschwinden, aber das Holz ist nicht zu sehen. Sichtbar: warme Holzoptik und sichtbare Zimmererarbeit, aber weniger Schall- und Brandschutz.' }
+  ];
+  const LAYERS_BEK = [
+    ['Bodenbelag', '20 mm', '#b9b9b9'],
+    ['Zementestrich mit Fußbodenheizung', '50 mm', '#d8d2c4'],
+    ['Trennlage (PE-Folie)', '', '#3a3a3a'],
+    ['Trittschalldämmung', '30 mm', '#9cc27a'],
+    ['Betonplatten', '50 mm', '#9ea4ab'],
+    ['OSB-Platte', '22 mm', '#d7b06a'],
+    ['Holzbalken mit Hohlraumdämmung 100 mm', '220 mm', '#c98d4b'],
+    ['Federbügel mit Lattung', '24 mm', '#7a5a3a'],
+    ['Gipsplatte', '12,5 mm', '#f1f1f1']
+  ];
+  const LAYERS_SICHT = [
+    ['Bodenbelag', '20 mm', '#b9b9b9'],
+    ['Zementestrich mit Fußbodenheizung', '50 mm', '#d8d2c4'],
+    ['Trennlage (PE-Folie)', '', '#3a3a3a'],
+    ['Trittschalldämmung', '30 mm', '#9cc27a'],
+    ['Betonplatten', '50 mm', '#9ea4ab'],
+    ['Sichtschalung', '25 mm', '#e2c08a'],
+    ['Holzbalken, sichtbar', '12/22 cm', '#c98d4b']
+  ];
+  const STACK = ['Bodenbelag', 'Zementestrich', 'Trennlage (PE-Folie)', 'Trittschalldämmung', 'Betonplatten', 'OSB-Platte', 'Holzbalken', 'Federbügel mit Lattung', 'Gipsplatte'];
+  const STACK_COL = ['#b9b9b9', '#d8d2c4', '#5b5b5b', '#9cc27a', '#9ea4ab', '#d7b06a', '#c98d4b', '#7a5a3a', '#f1f1f1'];
+  const QUIZ = [
+    ['Estrich schwimmend auf Trittschalldämmung verlegen', [1, 0, 0]],
+    ['Gipsplatte unter die Balken schrauben', [1, 1, 0]],
+    ['Balken weiß lasieren', [0, 0, 1]],
+    ['Randdämmstreifen an der Wand einbauen', [1, 0, 0]],
+    ['Balkenquerschnitt vergrößern', [0, 1, 0]],
+    ['Fußbodenheizung im Estrich verlegen', [0, 0, 1]],
+    ['Unterdecke an Federbügeln abhängen', [1, 0, 0]]
+  ];
 
-/* ---------------------------------------------------------------- Infokarten */
-const CARDS = {
-  // Baustelle
-  balken: { place: 'baustelle', icon: '🪵', tag: 'Tragen', title: 'Die Balken tragen',
-    text: `<p>Die Balken sind das Tragwerk der Decke. Sie überspannen den Raum und leiten alle Lasten in die Wände.</p>
-           <p>Sie liegen hochkant, weil schmale, hohe Querschnitte sich am wenigsten durchbiegen.</p>
-           <p>Ein Balken darf sich höchstens um l/300 seiner Spannweite durchbiegen. Bei 6,00 m Spannweite sind das 2 cm.</p>` },
-  verlegeplatte: { place: 'baustelle', icon: '🟫', tag: 'Tragen', title: 'Verlegespanplatte 22 mm',
-    text: `<p>Die Platte wird direkt auf die Balken geschraubt. Sie überbrückt den Abstand zwischen den Balken und trägt den ganzen Fußbodenaufbau.</p>
-           <p>Aus vielen einzelnen Balken wird so eine geschlossene Fläche, auf der man arbeiten und weiterbauen kann.</p>` },
-  zweiarten: { place: 'baustelle', icon: '👷', tag: 'Bauart', title: 'Zwei Arten von Holzbalkendecken',
-    text: `<p>Max sagt: „Es gibt zwei Grundarten.“</p>
-           <ul><li><b>Decke mit unterseitiger Bekleidung.</b> Unter den Balken hängt eine Unterdecke. Die Balken sieht man nicht mehr.</li>
-           <li><b>Decke mit sichtbaren Balken.</b> Die Balken bleiben von unten sichtbar.</li></ul>
-           <p>Beide müssen den Schallschutz und den Brandschutz erfüllen.</p>` },
-
-  // Baustoffhandel
-  estrich: { place: 'handel', icon: '🧱', tag: 'Luftschall', title: 'Zementestrich 50 mm',
-    text: `<p>Der Estrich ist die feste, ebene Schicht unter dem Bodenbelag. Er verteilt die Lasten gleichmäßig auf die Dämmung darunter.</p>
-           <p>Weil er schwer ist, verbessert er den Luftschallschutz.</p>
-           <p>Er liegt <b>schwimmend</b>. Er hat also keine feste Verbindung zur Decke und zu den Wänden. Am Rand trennt ihn ein Randdämmstreifen von der Wand.</p>` },
-  trennlage: { place: 'handel', icon: '🧻', tag: 'Ausführung', title: 'Trennlage (PE-Folie)',
-    text: `<p>Die Folie liegt zwischen Trittschalldämmplatte und Estrich.</p>
-           <p>Beim Einbau ist der Estrich nass. Ohne Folie läuft er in die Fugen der Dämmung und wird dort hart. Dann überträgt er den Schall direkt nach unten.</p>` },
-  trittschallplatte: { place: 'handel', icon: '🟨', tag: 'Trittschall', title: 'Trittschalldämmplatte 35/30 mm',
-    text: `<p>Die weiche Platte aus Mineralfaser (MF) federt. Sie hält den Trittschall vom Estrich fern von der Decke.</p>
-           <p>Die Zahlen 35/30 geben die Dicke an. Beim Einbau ist die Platte 35 mm dick, unter Last noch 30 mm.</p>
-           <p>Diese Schicht findest du bei beiden Deckenarten.</p>` },
-  sand: { place: 'handel', icon: '🪣', tag: 'Luftschall', title: 'Sandschüttung 30 mm',
-    text: `<p>Sand ist schwer. Die zusätzliche Masse macht die Decke unempfindlicher gegen Luftschall, also gegen Stimmen und Musik.</p>
-           <p>Man braucht sie vor allem, wenn die Balken sichtbar bleiben. Dann fehlt die Unterdecke, die sonst beim Schallschutz hilft.</p>` },
-  rieselschutz: { place: 'handel', icon: '📜', tag: 'Ausführung', title: 'Rieselschutz',
-    text: `<p>Ein Vlies oder eine Pappe unter dem Sand.</p>
-           <p>Es verhindert, dass der Sand durch Fugen nach unten rieselt.</p>` },
-  mineralwolle: { place: 'handel', icon: '🧶', tag: 'Trittschall', title: 'Hohlraumdämmung 100 mm',
-    text: `<p>Mineralwolle zwischen den Balken. Sie schluckt den Schall im Hohlraum, damit die Decke nicht wie eine Trommel klingt.</p>
-           <p>Sie gibt es nur bei der Decke mit Unterdecke. Bei sichtbaren Balken gibt es keinen geschlossenen Hohlraum.</p>` },
-  federbuegel: { place: 'handel', icon: '🔩', tag: 'Trittschall', title: 'Lattung an Federbügeln 24 mm',
-    text: `<p>Die Latten tragen die Gipsplatten der Unterdecke. Sie hängen an Federbügeln aus Blech.</p>
-           <p>Die Bügel federn. Sie trennen die Unterdecke vom Balken. So kommt der Schall aus dem Balken nicht in den Raum darunter.</p>` },
-  gips: { place: 'handel', icon: '⬜', tag: 'Brandschutz', title: 'Gipsplatte 12,5 mm (GKB)',
-    text: `<p>Die Gipsplatte schließt die Decke nach unten ab.</p>
-           <p>Gips brennt nicht. Die Platte schützt die Balken im Brandfall.</p>
-           <p>Sie lässt sich spachteln und streichen. Von unten sieht man eine glatte Decke.</p>` },
-  sichtschalung: { place: 'handel', icon: '🪚', tag: 'Optik', title: 'Sichtschalung 28 mm (Nut und Feder)',
-    text: `<p>Gehobelte Bretter mit Nut und Feder. Sie liegen direkt auf den Balken.</p>
-           <p>Von unten sieht man sie zwischen den sichtbaren Balken. Sie bilden die Deckenuntersicht und tragen den Aufbau darüber.</p>` },
-  betonplatten: { place: 'handel', icon: '🔲', tag: 'Luftschall', title: 'Betonplatten 50 mm',
-    text: `<p>Schwere Platten, die auf die Verlegespanplatte gelegt werden.</p>
-           <p>Sie bringen viel Masse in die Decke. Man braucht sie, wenn die Decke zwei Wohnungen trennt.</p>` },
-
-  // Musterhaus
-  sichtbar_aufbau: { place: 'musterhaus', icon: '👀', tag: 'Bauart', title: 'Decke mit sichtbaren Balken',
-    text: `<p>Im Wohnzimmer bleiben die Balken sichtbar. Der Aufbau von oben nach unten.</p>
-           <ol class="layers"><li>Fußbodenbelag</li><li>Zementestrich 50 mm</li><li>Trennlage (PE-Folie)</li><li>Trittschalldämmplatte 35/30 mm</li><li>Sandschüttung 30 mm</li><li>Rieselschutz</li><li>Verlegespanplatte 22 mm</li><li>Sichtschalung 28 mm</li><li>Balken 220 mm</li></ol>
-           <p>Weil keine Unterdecke da ist, muss die Masse von oben kommen.</p>` },
-  bekleidet_aufbau: { place: 'musterhaus', icon: '🏠', tag: 'Bauart', title: 'Decke mit unterseitiger Bekleidung',
-    text: `<p>In der Küche ist die Decke unten verkleidet. Der Aufbau von oben nach unten.</p>
-           <ol class="layers"><li>Fußbodenbelag</li><li>Zementestrich 50 mm</li><li>Trennlage (PE-Folie)</li><li>Trittschalldämmplatte 35/30 mm</li><li>Verlegespanplatte 22 mm</li><li>Balken 220 mm, dazwischen Hohlraumdämmung 100 mm</li><li>Lattung an Federbügeln 24 mm</li><li>Gipsplatte 12,5 mm</li></ol>
-           <p>Die Unterdecke hilft beim Schallschutz und beim Brandschutz. Sand braucht es hier nicht.</p>` },
-  brandschutz_sichtbar: { place: 'musterhaus', icon: '🧯', tag: 'Brandschutz', title: 'Brandschutz bei sichtbaren Balken',
-    text: `<p>Ohne Gipsplatte schützt nichts die Balken von unten.</p>
-           <p>Dann wählt man größere Balkenquerschnitte. Ein dicker Balken brennt außen an. Die Kohleschicht schützt den Kern, und der Balken trägt noch lange weiter.</p>` },
-
-  // Mehrfamilienhaus
-  trittschall: { place: 'mfh', icon: '👟', tag: 'Trittschall', title: 'Trittschall',
-    text: `<p>Trittschall entsteht, wenn jemand geht oder etwas herunterfällt. Der Schall geht direkt in den Boden und wandert durch die Bauteile.</p>
-           <p>Dagegen helfen <b>weiche, federnde Schichten</b>. Das sind die Trittschalldämmplatte und die Federbügel.</p>` },
-  luftschall: { place: 'mfh', icon: '🎵', tag: 'Luftschall', title: 'Luftschall',
-    text: `<p>Luftschall sind Stimmen, Musik oder der Fernseher. Der Schall bringt die Decke zum Schwingen.</p>
-           <p>Dagegen hilft <b>Masse</b>. Je schwerer die Decke, desto weniger schwingt sie. Schwer sind Estrich, Sand und Betonplatten.</p>` },
-  wohnungstrenn: { place: 'mfh', icon: '📋', tag: 'Luftschall', title: 'Decke zwischen zwei Wohnungen',
-    text: `<p>Trennt die Decke zwei Wohnungen, sind die Anforderungen an den Schallschutz höher als im Einfamilienhaus.</p>
-           <p>Die einfachen Aufbauten reichen dann nicht. Man ergänzt eine schwere Schicht, zum Beispiel Betonplatten 50 mm auf der Verlegespanplatte.</p>` },
-  schallbruecke: { place: 'mfh', icon: '🧰', tag: 'Ausführung', title: 'Schallbrücke',
-    text: `<p>Der Hausmeister zeigt dir eine Ecke. Dort berührt der Estrich direkt die Wand.</p>
-           <p>So eine Stelle heißt Schallbrücke. Der Schall umgeht die weiche Dämmung und kommt trotzdem nach unten.</p>
-           <p>Deshalb liegt der Estrich schwimmend auf der Dämmung, mit Randdämmstreifen an der Wand.</p>` }
-};
-const CARD_IDS = Object.keys(CARDS);
-
-/* ---------------------------------------------------------------- Orte */
-const PLACES = {
-  buero: { name: 'Büro ZIM10 GmbH', icon: '🏢', x: 170, y: 160, color: '#5b8fd1', bg: 'office',
-    intro: 'Hier fängt alles an. Auf dem Schreibtisch liegt ein Zettel für dich.',
-    objects: [
-      { id: 'zettel', icon: '📝', label: 'Zettel vom Chef', x: 30, y: 62, action: 'zettel' },
-      { id: 'kaffee', icon: '☕', label: 'Kaffeemaschine', x: 82, y: 52, say: 'Erst die Arbeit. Der Kaffee läuft nicht weg.' },
-      { id: 'mappe', icon: '📁', label: 'Beratungsmappe', x: 56, y: 72, action: 'final' }
-    ] },
-  baustelle: { name: 'Baustelle Familie Hofmann', icon: '🏗️', x: 500, y: 120, color: '#d18b4b', bg: 'site',
-    intro: 'Die Balkenlage über dem Erdgeschoss liegt schon. Hier siehst du, worauf alles aufbaut.',
-    objects: [
-      { card: 'balken', icon: '🪵', label: 'Deckenbalken', x: 24, y: 58 },
-      { card: 'verlegeplatte', icon: '🟫', label: 'Plattenstapel', x: 52, y: 78 },
-      { card: 'zweiarten', icon: '👷', label: 'Kollege Max', x: 80, y: 58 },
-      { id: 'kran', icon: '🏗️', label: 'Kran', x: 88, y: 28, say: 'Der Kran hat heute Pause. Du nicht.' }
-    ] },
-  handel: { name: 'Baustoffhandel', icon: '🏬', x: 830, y: 170, color: '#4ba37a', bg: 'store',
-    intro: 'Im Baustoffhandel liegt alles, was auf und unter die Balken kommt.',
-    objects: [
-      { card: 'estrich', icon: '🧱', label: 'Zementestrich', x: 11, y: 44 },
-      { card: 'trennlage', icon: '🧻', label: 'PE-Folie', x: 30, y: 44 },
-      { card: 'trittschallplatte', icon: '🟨', label: 'Trittschall\u00ADdämmplatten', x: 50, y: 44 },
-      { card: 'sand', icon: '🪣', label: 'Sand', x: 70, y: 44 },
-      { card: 'rieselschutz', icon: '📜', label: 'Rieselschutz', x: 89, y: 44 },
-      { card: 'mineralwolle', icon: '🧶', label: 'Mineralwolle', x: 11, y: 80 },
-      { card: 'federbuegel', icon: '🔩', label: 'Federbügel und Latten', x: 30, y: 80 },
-      { card: 'gips', icon: '⬜', label: 'Gipsplatten', x: 50, y: 80 },
-      { card: 'sichtschalung', icon: '🪚', label: 'Nut- und Federbretter', x: 70, y: 80 },
-      { card: 'betonplatten', icon: '🔲', label: 'Betonplatten', x: 89, y: 80 }
-    ] },
-  musterhaus: { name: 'Musterhaus', icon: '🏡', x: 290, y: 440, color: '#c86b8a', bg: 'show',
-    intro: 'Hier sind beide Decken fertig eingebaut. Links das Wohnzimmer, rechts die Küche.',
-    objects: [
-      { card: 'sichtbar_aufbau', icon: '👀', label: 'Decke im Wohnzimmer', x: 25, y: 45 },
-      { card: 'brandschutz_sichtbar', icon: '🧯', label: 'Infotafel Brandschutz', x: 18, y: 78 },
-      { card: 'bekleidet_aufbau', icon: '🏠', label: 'Decke in der Küche', x: 75, y: 45 },
-      { id: 'sofa', icon: '🛋️', label: 'Sofa', x: 40, y: 80, say: 'Gemütlich. Aber Frau Hofmann wartet auf deine Beratung.' }
-    ] },
-  mfh: { name: 'Mehrfamilienhaus', icon: '🏘️', x: 730, y: 450, color: '#8a6bc8', bg: 'mfh',
-    intro: 'Die Mieter im Erdgeschoss beschweren sich über die Nachbarn oben.',
-    objects: [
-      { card: 'trittschall', icon: '👟', label: 'Schritte von oben', x: 30, y: 38 },
-      { card: 'luftschall', icon: '🎵', label: 'Musik von oben', x: 68, y: 38 },
-      { card: 'wohnungstrenn', icon: '📋', label: 'Aushang Hausverwaltung', x: 22, y: 78 },
-      { card: 'schallbruecke', icon: '🧰', label: 'Hausmeister', x: 78, y: 78 }
-    ] }
-};
-
-/* ---------------------------------------------------------------- Schichtenbau */
-const STACKS = {
-  unter: { title: 'Decke mit unterseitiger Bekleidung', short: 'Küche',
-    layers: [
-      { t: 'Fußbodenbelag', mm: 10, c: '#c9a36b' },
-      { t: 'Zementestrich 50 mm', mm: 50, c: '#b8b8b0' },
-      { t: 'Trennlage (PE-Folie)', mm: 1, c: '#7fb3e0' },
-      { t: 'Trittschalldämmplatte 35/30 mm', mm: 30, c: '#f1d35a' },
-      { t: 'Verlegespanplatte 22 mm', mm: 22, c: '#d9b27c' },
-      { t: 'Balken 220 mm, dazwischen Hohlraumdämmung', mm: 220, c: 'beamsWool' },
-      { t: 'Lattung an Federbügeln 24 mm', mm: 24, c: '#e3c48f' },
-      { t: 'Gipsplatte 12,5 mm', mm: 12, c: '#eeeeee' }
-    ] },
-  sicht: { title: 'Decke mit sichtbaren Balken', short: 'Wohnzimmer',
-    layers: [
-      { t: 'Fußbodenbelag', mm: 10, c: '#c9a36b' },
-      { t: 'Zementestrich 50 mm', mm: 50, c: '#b8b8b0' },
-      { t: 'Trennlage (PE-Folie)', mm: 1, c: '#7fb3e0' },
-      { t: 'Trittschalldämmplatte 35/30 mm', mm: 30, c: '#f1d35a' },
-      { t: 'Sandschüttung 30 mm', mm: 30, c: 'sand' },
-      { t: 'Rieselschutz', mm: 1, c: '#9c8b74' },
-      { t: 'Verlegespanplatte 22 mm', mm: 22, c: '#d9b27c' },
-      { t: 'Sichtschalung 28 mm', mm: 28, c: '#e2b878' },
-      { t: 'Balken 220 mm (sichtbar)', mm: 220, c: 'beamsOpen' }
-    ] }
-};
-
-/* ---------------------------------------------------------------- Fragen */
-const QUIZ = [
-  { q: 'Frau Hofmann sitzt im Erdgeschoss und hört jeden Schritt von oben. Welche Schicht im Fußboden hilft dagegen am meisten?',
-    a: 'Trittschalldämmplatte', o: ['Trennlage (PE-Folie)', 'Verlegespanplatte', 'Fußbodenbelag'], hint: 'Trittschall' },
-  { q: 'Warum braucht die Decke mit sichtbaren Balken eine Sandschüttung?',
-    a: 'Die Unterdecke fehlt. Der Sand bringt Masse gegen Luftschall.',
-    o: ['Der Sand dämmt die Wärme zwischen den Geschossen.', 'Der Sand trägt die Lasten zu den Balken.', 'Der Sand schützt die Balken vor Feuchtigkeit.'], hint: 'Sandschüttung 30 mm' },
-  { q: 'Was passiert, wenn man die Trennlage weglässt?',
-    a: 'Der nasse Estrich läuft in die Fugen der Dämmung und leitet später den Schall weiter.',
-    o: ['Der Estrich wird zu schwer für die Balken.', 'Die Gipsplatte bekommt Risse.', 'Es passiert nichts, die Folie ist nur Staubschutz.'], hint: 'Trennlage (PE-Folie)' },
-  { q: 'Wozu hängt man die Latten der Unterdecke an Federbügel?',
-    a: 'Die Bügel trennen die Unterdecke federnd vom Balken.',
-    o: ['Damit die Latten schneller montiert sind.', 'Damit die Balken sich weniger durchbiegen.', 'Damit Luft zwischen Balken und Latten zirkuliert.'], hint: 'Lattung an Federbügeln 24 mm' },
-  { q: 'Bei sichtbaren Balken fehlt die Gipsplatte. Wie erreicht man trotzdem den Brandschutz?',
-    a: 'Mit größeren Balkenquerschnitten.',
-    o: ['Mit einer dickeren Trittschalldämmplatte.', 'Mit einer zusätzlichen PE-Folie.', 'Gar nicht, sichtbare Balken sind verboten.'], hint: 'Brandschutz bei sichtbaren Balken' },
-  { q: 'Welches Bauteil leitet alle Lasten der Decke in die Wände?',
-    a: 'Die Balken', o: ['Der Zementestrich', 'Die Verlegespanplatte', 'Die Sichtschalung'], hint: 'Die Balken tragen' },
-  { q: 'Welche Schichten sind bei beiden Decken gleich?',
-    a: 'Zementestrich, Trennlage und Trittschalldämmplatte',
-    o: ['Sandschüttung, Rieselschutz und Sichtschalung', 'Hohlraumdämmung, Federbügel und Gipsplatte', 'Sichtschalung, Gipsplatte und Sandschüttung'], hint: 'Decke mit sichtbaren Balken' },
-  { q: 'Der Estrich liegt „schwimmend“. Was heißt das?',
-    a: 'Er hat keine feste Verbindung zur Decke und zu den Wänden.',
-    o: ['Er wird sehr flüssig eingebaut.', 'Er liegt auf einer Wasserschicht.', 'Er ist mit den Balken verschraubt.'], hint: 'Zementestrich 50 mm' },
-  { q: 'Aus dem Einfamilienhaus werden zwei Wohnungen. Was ergänzt du an der Decke?',
-    a: 'Eine schwere Schicht, zum Beispiel Betonplatten 50 mm.',
-    o: ['Eine zweite PE-Folie.', 'Dünnere Balken, damit die Decke leichter wird.', 'Nichts, der Aufbau reicht immer.'], hint: 'Decke zwischen zwei Wohnungen' }
-];
-
-/* ---------------------------------------------------------------- Zustand */
-function fresh() {
-  return { name: '', cards: [], zettel: false, place: null, step: 0, errors: 0, rec: '', quizIdx: 0, done: false, finishedAt: '' };
-}
-function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) return Object.assign(fresh(), s); } catch (e) {}
-  return fresh();
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-let S = load();
-let tokenPos = null;      // aktuelle Position der Figur auf der Karte
-let build = null;         // laufender Schichtenbau
-let lastView = null;      // für "zurück" aus dem Notizbuch
-
-const view = document.getElementById('view');
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const allCards = () => S.cards.length >= CARD_IDS.length;
-const countPlace = id => {
-  const ids = PLACES[id].objects.filter(o => o.card).map(o => o.card);
-  return ids.length ? `${ids.filter(c => S.cards.includes(c)).length} / ${ids.length}` : '';
-};
-
-function updateHeader() {
-  document.getElementById('progText').textContent = `${S.cards.length} / ${CARD_IDS.length} Infos`;
-  document.getElementById('progBar').style.width = (100 * S.cards.length / CARD_IDS.length) + '%';
-}
-
-function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2600);
-}
-
-function modal(html, cls) {
-  const m = document.getElementById('modal'), c = document.getElementById('modalCard');
-  c.className = 'card' + (cls ? ' ' + cls : '');
-  c.innerHTML = html; m.classList.add('on');
-  const b = c.querySelector('[data-close]');
-  if (b) b.focus();
-}
-function closeModal() { document.getElementById('modal').classList.remove('on'); }
-document.getElementById('modal').addEventListener('click', e => {
-  if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal();
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-
-/* ---------------------------------------------------------------- Start */
-function renderStart() {
-  lastView = renderStart;
-  view.innerHTML = `
-  <div class="panel center" style="max-width:640px;margin:30px auto">
-    <div style="font-size:60px">🪵🏠</div>
-    <h2 style="margin:6px 0">Deckencheck</h2>
-    <p>Frau Hofmann baut ein Haus mit Holzbalkendecke. Sie weiß nicht, ob die Balken sichtbar bleiben oder verkleidet werden sollen.</p>
-    <p>Lauf durch Büro, Baustelle, Baustoffhandel, Musterhaus und Mehrfamilienhaus. Sammle alle Infos zu den Schichten der Decke und berate sie am Ende.</p>
-    <p style="margin-top:18px"><label for="nm"><b>Dein Name</b></label></p>
-    <input type="text" id="nm" maxlength="40" value="${esc(S.name)}" placeholder="Vorname Nachname">
-    <p><button class="btn" id="go" style="margin-top:12px">Los geht's</button></p>
-  </div>`;
-  const nm = document.getElementById('nm'), go = document.getElementById('go');
-  const start = () => {
-    const v = nm.value.trim();
-    if (v.length < 2) { toast('Trag bitte deinen Namen ein.'); nm.focus(); return; }
-    S.name = v; save(); renderScene('buero');
+  /* ---------- Figuren ---------- */
+  const LOOK = {
+    me: { hair: '#5a3b22', shirt: '#ffffff', pants: '#1b1b1b', hat: '#1b1b1b' },
+    chef: { hair: '#9a9a9a', shirt: '#9cc3e6', pants: '#6b5b45' },
+    thomas: { hair: '#8a3f1c', shirt: '#1f4e79', pants: '#1b1b1b', beard: true },
+    sabine: { hair: '#d9a441', shirt: '#1f4e79', pants: '#1b1b1b', long: true },
+    herr: { hair: '#3b2b1e', shirt: '#4f8a4b', pants: '#2f4057' },
+    frau: { hair: '#2a1a12', shirt: '#c0504d', pants: '#2f4057', long: true },
+    oma: { hair: '#dcdcdc', shirt: '#8064a2', pants: '#4a4a5a', long: true },
+    opa: { hair: '#cfcfcf', shirt: '#8a6a45', pants: '#4a4a5a' }
   };
-  go.onclick = start; nm.onkeydown = e => { if (e.key === 'Enter') start(); };
-}
+  const PEOPLE = [
+    { k: 'chef', x: 3, y: 1, dir: 'down' },
+    { k: 'thomas', x: 16, y: 2, dir: 'left' },
+    { k: 'sabine', x: 15, y: 10, dir: 'down' },
+    { k: 'herr', x: 8, y: 2, dir: 'right' },
+    { k: 'frau', x: 11, y: 2, dir: 'left' },
+    { k: 'oma', x: 9, y: 1, dir: 'down' },
+    { k: 'opa', x: 10, y: 1, dir: 'down' }
+  ];
+  const NAMES = { chef: 'Chef', thomas: 'Thomas', sabine: 'Sabine', herr: 'Herr Hofmann', frau: 'Frau Hofmann', oma: 'Oma Hofmann', opa: 'Opa Hofmann', me: 'Du' };
 
-/* ---------------------------------------------------------------- Karte */
-function buildingSVG(id, p) {
-  const locked = id !== 'buero' && !S.zettel;
-  const cnt = countPlace(id);
-  const finished = cnt && cnt.split(' / ')[0] === cnt.split(' / ')[1];
-  return `
-  <g class="bld${locked ? ' locked' : ''}" data-place="${id}" tabindex="0" role="button" aria-label="${p.name}">
-    <rect class="body" x="${p.x - 75}" y="${p.y - 45}" width="150" height="90" rx="6" fill="${p.color}" stroke="#2b3440" stroke-width="3"/>
-    <polygon points="${p.x - 88},${p.y - 45} ${p.x},${p.y - 95} ${p.x + 88},${p.y - 45}" fill="#7b3f2a" stroke="#2b3440" stroke-width="3"/>
-    <text x="${p.x}" y="${p.y + 18}" text-anchor="middle" font-size="44">${p.icon}</text>
-    <rect x="${p.x - 95}" y="${p.y + 52}" width="190" height="30" rx="8" fill="#fff" stroke="#2b3440" stroke-width="2"/>
-    <text x="${p.x}" y="${p.y + 73}" text-anchor="middle" font-size="17" font-weight="700" fill="#1d2733">${p.name}</text>
-    ${cnt ? `<g><circle cx="${p.x + 78}" cy="${p.y - 48}" r="22" fill="${finished ? '#2e8b57' : '#fff'}" stroke="#2b3440" stroke-width="2"/>
-      <text x="${p.x + 78}" y="${p.y - 42}" text-anchor="middle" font-size="15" font-weight="700" fill="${finished ? '#fff' : '#1d2733'}">${finished ? '✓' : cnt.replace(' / ', '/')}</text></g>` : ''}
-    ${locked ? `<text x="${p.x - 78}" y="${p.y - 40}" font-size="28">🔒</text>` : ''}
-  </g>`;
-}
+  /* ---------- Zustand ---------- */
+  const S = { notes: [], thomasQ: false, stack: false, family: 0, choice: null, intro: false };
+  function save() { try { localStorage.setItem('zim10deckeV2', JSON.stringify(S)); } catch (e) { } }
+  function load() { try { const d = JSON.parse(localStorage.getItem('zim10deckeV2') || 'null'); if (d) Object.assign(S, d); } catch (e) { } }
+  const has = id => S.notes.includes(id);
+  const allNotes = () => S.notes.length >= 8;
 
-function renderMap() {
-  lastView = renderMap;
-  const roads = Object.values(PLACES).map(p => `M500,310 L${p.x},${p.y}`).join(' ');
-  const start = tokenPos || (S.place && PLACES[S.place]) || PLACES.buero;
-  view.innerHTML = `
-  <div class="map">
-    <svg viewBox="0 0 1000 600" aria-label="Karte">
-      <path d="${roads}" stroke="#a8a294" stroke-width="34" fill="none" stroke-linecap="round"/>
-      <path d="${roads}" stroke="#fff" stroke-width="3" stroke-dasharray="14 12" fill="none"/>
-      <circle cx="500" cy="310" r="36" fill="#a8a294"/>
-      <text x="60" y="560" font-size="34">🌲</text><text x="930" y="330" font-size="34">🌳</text>
-      <text x="520" y="590" font-size="30">🌳</text><text x="40" y="330" font-size="30">🌲</text>
-      ${Object.entries(PLACES).map(([id, p]) => buildingSVG(id, p)).join('')}
-      <g id="token" style="transform:translate(${start.x}px,${start.y + 110}px)">
-        <circle r="24" fill="#ffd54a" stroke="#2b3440" stroke-width="3"/>
-        <text y="10" text-anchor="middle" font-size="28">👷</text>
-      </g>
-    </svg>
-    <p class="maphint">${!S.zettel ? 'Lies zuerst den Zettel im Büro.' : allCards() ? 'Du hast alles gesammelt. Ab ins Büro zur Beratungsmappe!' : 'Klicke auf ein Gebäude, um dorthin zu gehen.'}</p>
-  </div>`;
-  view.querySelectorAll('.bld').forEach(g => {
-    const go = () => {
-      const id = g.dataset.place;
-      if (id !== 'buero' && !S.zettel) { toast('Lies zuerst den Zettel vom Chef im Büro.'); return; }
-      const p = PLACES[id], tk = document.getElementById('token');
-      tk.style.transform = `translate(${p.x}px,${p.y + 110}px)`;
-      tokenPos = p;
-      setTimeout(() => renderScene(id), 900);
+  /* ---------- Objekte ---------- */
+  const OBJ = [
+    { id: 'chef', label: 'Mit dem Chef sprechen', tiles: [[3, 1], [2, 2], [3, 2]], mark: [3, 1], pend: () => false, act: talkChef },
+    { id: 'family', label: 'Familie Hofmann beraten', tiles: [[9, 2], [10, 2], [9, 3], [10, 3], [8, 2], [11, 2], [9, 1], [10, 1]], mark: [9, 1], markX: 8, pend: () => allNotes() && S.stack && S.family < 4, green: true, act: talkFamily },
+    { id: 'thomas', label: 'Mit Thomas sprechen', tiles: [[16, 2]], mark: [16, 2], pend: () => !has(3), act: talkThomas },
+    { id: 'wand', label: 'Infowand lesen', tiles: [[13, 5], [14, 5], [15, 5]], mark: [14, 6], pend: () => !has(1) || !has(2), act: readWand },
+    { id: 'heft', label: 'Fachzeitschrift lesen', tiles: [[2, 10], [3, 10]], mark: [2, 10], markX: 8, pend: () => !has(4), act: readHeft },
+    { id: 'r1', label: 'Regal 1 ansehen', tiles: [[14, 12]], mark: [14, 12], pend: () => !has(5), act: () => readRegal(1) },
+    { id: 'r2', label: 'Regal 2 ansehen', tiles: [[16, 12]], mark: [16, 12], pend: () => !has(6), act: () => readRegal(2) },
+    { id: 'r3', label: 'Regal 3 ansehen', tiles: [[18, 12]], mark: [18, 12], pend: () => !has(7), act: () => readRegal(3) },
+    { id: 'sabine', label: 'Mit Sabine sprechen', tiles: [[15, 10]], mark: [15, 10], pend: () => !S.stack, act: talkSabine },
+    { id: 'muster', label: 'Musterwand ansehen', tiles: [[8, 13], [9, 13], [10, 13], [11, 13]], mark: [9, 13], markX: 8, pend: () => !has(8), act: readMuster }
+  ];
+  const DECOR = [[1, 1], [5, 1], [14, 1], [15, 1], [18, 1], [17, 3], [18, 3], [18, 6], [5, 9], [1, 12], [2, 12], [7, 9], [12, 9], [18, 9]];
+  const solid = new Set();
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (MAP[y][x] === '#') solid.add(x + ',' + y);
+  OBJ.forEach(o => o.tiles.forEach(([x, y]) => solid.add(x + ',' + y)));
+  DECOR.forEach(([x, y]) => solid.add(x + ',' + y));
+  const isSolid = (x, y) => x < 0 || y < 0 || x >= COLS || y >= ROWS || solid.has(x + ',' + y);
+
+  function roomAt(x, y) {
+    if (y >= 5 && y <= 8) return 'Flur';
+    if (y < 5) return x <= 5 ? 'Büro' : x <= 12 ? 'Besprechungsraum' : 'Werkstatt';
+    return x <= 5 ? 'Pausenraum' : x <= 12 ? 'Schauraum' : 'Lager';
+  }
+  const ROOMSUB = { 'Büro': 'Hier sitzt der Chef', 'Besprechungsraum': 'Familie Hofmann wartet', 'Werkstatt': 'Thomas arbeitet hier', 'Flur': 'Mit Infowand', 'Pausenraum': 'Hier liegt die Fachzeitschrift', 'Schauraum': 'Musterwand mit Deckenaufbauten', 'Lager': 'Sabine und die Regale' };
+
+  /* ---------- Spieler und Bewegung ---------- */
+  const P = { x: 3, y: 4, px: 3 * T, py: 4 * T, dir: 'up', moving: false, tx: 3, ty: 4, path: [], after: null, step: 0 };
+  const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  const held = new Set();
+  let paused = false;
+
+  function tryStep(d) {
+    const [dx, dy] = DIRS[d]; P.dir = d;
+    const nx = P.x + dx, ny = P.y + dy;
+    if (isSolid(nx, ny)) return false;
+    P.tx = nx; P.ty = ny; P.moving = true; return true;
+  }
+  function bfs(goals) {
+    const key = (x, y) => x + ',' + y, prev = new Map(), q = [[P.x, P.y]]; prev.set(key(P.x, P.y), null);
+    const gs = new Set(goals.map(([x, y]) => key(x, y)));
+    while (q.length) {
+      const [x, y] = q.shift();
+      if (gs.has(key(x, y))) {
+        const path = []; let k = key(x, y);
+        while (k && k !== key(P.x, P.y)) { const [a, b] = k.split(',').map(Number); path.unshift([a, b]); k = prev.get(k); }
+        return path;
+      }
+      for (const [dx, dy] of Object.values(DIRS)) {
+        const nx = x + dx, ny = y + dy, k = key(nx, ny);
+        if (!isSolid(nx, ny) && !prev.has(k)) { prev.set(k, key(x, y)); q.push([nx, ny]); }
+      }
+    }
+    return null;
+  }
+  function nearObj() {
+    const [fx, fy] = DIRS[P.dir];
+    let best = null, bs = -1;
+    for (const o of OBJ) for (const [x, y] of o.tiles) {
+      const d = Math.abs(x - P.x) + Math.abs(y - P.y);
+      if (d === 1) { const s = (x === P.x + fx && y === P.y + fy) ? 2 : 1; if (s > bs) { bs = s; best = o; } }
+    }
+    return best;
+  }
+  function faceTo(o) {
+    for (const [x, y] of o.tiles) for (const [d, [dx, dy]] of Object.entries(DIRS)) if (P.x + dx === x && P.y + dy === y) { P.dir = d; return; }
+  }
+  function interact() { if (paused) return; const o = nearObj(); if (o) { faceTo(o); o.act(); } }
+  function goTo(tx, ty) {
+    if (paused) return;
+    const o = OBJ.find(o => o.tiles.some(([x, y]) => x === tx && y === ty));
+    let goals;
+    if (o) {
+      goals = []; o.tiles.forEach(([x, y]) => Object.values(DIRS).forEach(([dx, dy]) => { if (!isSolid(x + dx, y + dy)) goals.push([x + dx, y + dy]); }));
+    } else if (!isSolid(tx, ty)) goals = [[tx, ty]]; else return;
+    if (o && nearObj() === o) { faceTo(o); o.act(); return; }
+    const path = bfs(goals); if (!path) return;
+    P.path = path; P.after = o || null;
+    if (!path.length && o) { faceTo(o); o.act(); }
+  }
+
+  let last = performance.now();
+  function update(now) {
+    const dt = Math.min(50, now - last); last = now;
+    if (!paused) {
+      if (!P.moving) {
+        if (P.path.length) {
+          const [nx, ny] = P.path.shift();
+          const d = Object.entries(DIRS).find(([, [dx, dy]]) => P.x + dx === nx && P.y + dy === ny);
+          if (d && !tryStep(d[0])) P.path = [];
+        } else if (P.after) { const o = P.after; P.after = null; faceTo(o); o.act(); }
+        else { for (const d of ['up', 'down', 'left', 'right']) if (held.has(d)) { tryStep(d); break; } }
+      }
+      if (P.moving) {
+        const sp = T / 115 * dt, gx = P.tx * T, gy = P.ty * T;
+        const mv = (a, b) => a < b ? Math.min(b, a + sp) : Math.max(b, a - sp);
+        P.px = mv(P.px, gx); P.py = mv(P.py, gy); P.step += dt;
+        if (P.px === gx && P.py === gy) { P.x = P.tx; P.y = P.ty; P.moving = false; onArrive(); }
+      }
+    }
+    draw(now);
+    requestAnimationFrame(update);
+  }
+  let lastRoom = '';
+  function onArrive() {
+    const r = roomAt(P.x, P.y);
+    if (r !== lastRoom) { lastRoom = r; $('ort').innerHTML = r + '<small>' + ROOMSUB[r] + '</small>'; }
+  }
+
+  /* ---------- Zeichnen ---------- */
+  function R(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }
+  const FLOOR = { 'Büro': ['#d9c9a3', '#d2c198'], 'Besprechungsraum': ['#dfe6ee', '#d6dee8'], 'Werkstatt': ['#c99d62', '#bf9258'], 'Flur': ['#cfcfcf', '#c4c4c4'], 'Pausenraum': ['#e6d3bf', '#dccab4'], 'Schauraum': ['#e9dcc6', '#dfd0b6'], 'Lager': ['#b6b6b6', '#adadad'] };
+  function drawFloor(x, y) {
+    const r = roomAt(x, y), [a, b] = FLOOR[r], px = x * T, py = y * T;
+    R(px, py, T, T, (x + y) % 2 ? a : b);
+    if (r === 'Werkstatt' || r === 'Schauraum') { R(px, py + 7, T, 1, 'rgba(0,0,0,.08)'); R(px + ((y % 2) ? 5 : 11), py, 1, 7, 'rgba(0,0,0,.08)'); R(px + ((y % 2) ? 11 : 3), py + 8, 1, 8, 'rgba(0,0,0,.08)'); }
+    if (r === 'Lager') { R(px + (x * 7 % 13), py + (y * 5 % 11), 1, 1, '#999'); R(px + (x * 3 % 11) + 2, py + (y * 9 % 13), 1, 1, '#c8c8c8'); }
+  }
+  function drawWall(x, y) {
+    const px = x * T, py = y * T;
+    R(px, py, T, T, '#4f4338');
+    const below = y + 1 < ROWS && MAP[y + 1][x] === '.';
+    if (below) { R(px, py + 9, T, 7, '#8a7865'); R(px, py + 9, T, 1, '#a89580'); R(px, py + 15, T, 1, '#5e5041'); }
+    else R(px, py, T, 2, '#5c4f43');
+  }
+  function sign(txt, tx, ty, w) {
+    const px = tx * T + 1, py = ty * T + 10;
+    R(px, py, w * T - 2, 5, '#f4efe4'); R(px, py + 5, w * T - 2, 1, '#2e2a25');
+    ctx.fillStyle = '#1f4e79'; ctx.font = 'bold 4.4px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, px + (w * T - 2) / 2, py + 2.8);
+  }
+  function desk(x, y, w) { const px = x * T, py = y * T; R(px, py + 3, w * T, 10, '#8b5a2b'); R(px, py + 3, w * T, 2, '#a86f3a'); R(px + 1, py + 13, 2, 3, '#5a3a1c'); R(px + w * T - 3, py + 13, 2, 3, '#5a3a1c'); }
+  function plant(x, y) { const px = x * T, py = y * T; R(px + 5, py + 10, 6, 5, '#a0522d'); R(px + 3, py + 3, 10, 7, '#3f8f3f'); R(px + 5, py + 1, 6, 4, '#4fa64f'); R(px + 7, py + 5, 2, 2, '#2e6e2e'); }
+  function drawDecor() {
+    plant(1, 1); plant(18, 6); plant(7, 9); plant(12, 9);
+    // Büro: Regal, Schreibtisch, Bildschirm
+    R(5 * T + 2, 1 * T, 12, 15, '#6b4a2b'); for (let i = 0; i < 3; i++) { R(5 * T + 3, T + 2 + i * 5, 10, 3, ['#c0504d', '#1f4e79', '#9bbb59'][i]); }
+    desk(2, 2, 2); R(2 * T + 3, 2 * T, 8, 5, '#222'); R(2 * T + 4, 2 * T + 1, 6, 3, '#5aa0e0'); R(3 * T + 4, 2 * T + 5, 7, 3, '#fff');
+    // Besprechung: Tisch 2x2
+    R(9 * T + 1, 2 * T + 2, 2 * T - 2, 2 * T - 4, '#9a6a3a'); R(9 * T + 1, 2 * T + 2, 2 * T - 2, 2, '#b57e45');
+    R(9 * T + 6, 2 * T + 8, 8, 6, '#fff'); R(9 * T + 7, 2 * T + 9, 6, 1, '#888'); R(10 * T + 6, 3 * T + 2, 5, 5, '#e8e8e8');
+    // Werkstatt: Hobelbank, Säge, Holzstapel
+    desk(14, 1, 2); R(14 * T + 4, T + 1, 14, 2, '#d9b27a'); R(15 * T + 8, T, 5, 3, '#777');
+    R(17 * T, 3 * T + 3, 2 * T, 9, '#666'); R(17 * T + 12, 3 * T, 8, 3, '#bbb'); R(17 * T + 2, 3 * T + 12, 2, 4, '#444'); R(19 * T - 4, 3 * T + 12, 2, 4, '#444');
+    for (let i = 0; i < 4; i++) R(18 * T + 1, T + 2 + i * 3, 14, 3, i % 2 ? '#d9a86a' : '#c8945a');
+    // Flur: Infowand
+    const iw = 13 * T + 1; R(iw, 5 * T + 1, 3 * T - 2, 13, '#c69a5e'); R(iw, 5 * T + 1, 3 * T - 2, 1, '#8a6a3a');
+    R(iw + 3, 5 * T + 3, 18, 10, '#fff'); R(iw + 5, 5 * T + 5, 14, 1, '#1f4e79'); for (let i = 0; i < 3; i++) R(iw + 5, 5 * T + 8 + i * 2, 12 - i * 2, 1, '#999');
+    R(iw + 25, 5 * T + 3, 18, 10, '#fff'); R(iw + 27, 5 * T + 5, 14, 1, '#c0504d'); for (let i = 0; i < 3; i++) R(iw + 27, 5 * T + 8 + i * 2, 13 - i * 3, 1, '#999');
+    // Pausenraum: Tisch mit Heft, Kaffeemaschine, Sofa
+    desk(2, 10, 2); R(2 * T + 10, 10 * T + 5, 9, 7, '#fff'); R(2 * T + 11, 10 * T + 6, 7, 2, '#c0504d'); R(2 * T + 11, 10 * T + 9, 6, 1, '#888');
+    R(3 * T + 8, 10 * T + 5, 4, 4, '#fff'); R(3 * T + 9, 10 * T + 6, 2, 2, '#6b4226');
+    R(5 * T + 3, 9 * T + 1, 10, 14, '#333'); R(5 * T + 5, 9 * T + 4, 6, 3, '#c0504d'); R(5 * T + 6, 9 * T + 10, 4, 3, '#fff');
+    R(1 * T + 1, 12 * T + 3, 2 * T - 2, 12, '#4f6d8f'); R(1 * T + 1, 12 * T + 3, 2 * T - 2, 4, '#5f80a5');
+    // Schauraum: Musterwand mit zwei Tafeln
+    miniPanel(8 * T + 2, 13 * T + 1, 'bek'); miniPanel(10 * T + 2, 13 * T + 1, 'sicht');
+    // Lager: Regale und Palette
+    regal(14, ['#d8d2c4', '#9cc27a', '#b9b9b9']); regal(16, ['#9ea4ab', '#d7b06a', '#c98d4b']); regal(18, ['#f1f1f1', '#e8d36a', '#7a5a3a']);
+    R(18 * T + 1, 9 * T + 8, 14, 7, '#b08a55'); R(18 * T + 2, 9 * T + 2, 12, 6, '#9ea4ab'); R(18 * T + 2, 9 * T + 4, 12, 1, '#868c93');
+  }
+  function miniPanel(px, py, k) {
+    R(px, py, 2 * T - 4, 13, '#3a2e24'); R(px + 1, py + 1, 2 * T - 6, 11, '#fff');
+    const w = 2 * T - 8, x0 = px + 2;
+    R(x0, py + 2, w, 2, '#b9b9b9'); R(x0, py + 4, w, 2, '#d8d2c4'); R(x0, py + 6, w, 1, '#9cc27a');
+    if (k === 'bek') { R(x0 + 4, py + 7, 3, 4, '#c98d4b'); R(x0 + 16, py + 7, 3, 4, '#c98d4b'); R(x0, py + 7, w, 4, 'rgba(232,211,106,.6)'); R(x0, py + 10, w, 1, '#ddd'); }
+    else { R(x0, py + 7, w, 1, '#e2c08a'); R(x0 + 3, py + 8, 3, 4, '#c98d4b'); R(x0 + 12, py + 8, 3, 4, '#c98d4b'); R(x0 + 20, py + 8, 3, 4, '#c98d4b'); }
+  }
+  function regal(x, cols) {
+    const px = x * T, py = 12 * T;
+    R(px + 1, py - 2, 14, 17, '#6b4a2b'); R(px + 2, py - 1, 12, 15, '#3a2a1a');
+    cols.forEach((c, i) => { R(px + 2, py + 3 + i * 4, 12, 1, '#6b4a2b'); R(px + 3, py - 1 + i * 4 + 1, 10, 3, c); });
+    R(px + 5, py + 12, 6, 3, '#fff'); ctx.fillStyle = '#1f4e79'; ctx.font = 'bold 3.6px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String((x - 12) / 2), px + 8, py + 13.7);
+  }
+  function drawPerson(px, py, look, dir, walk) {
+    const L = LOOK[look], b = walk ? (Math.floor(walk / 120) % 2) : 0;
+    R(px + 4, py + 14, 8, 2, 'rgba(0,0,0,.22)');
+    R(px + 5, py + 11, 2, 4 - b, L.pants); R(px + 9, py + 11, 2, 3 + b, L.pants);
+    R(px + 4, py + 7, 8, 5, L.shirt); R(px + 4, py + 7, 8, 1, 'rgba(0,0,0,.12)');
+    if (L.shirt === '#ffffff') R(px + 7, py + 7, 2, 4, '#1b1b1b');
+    if (L.shirt === '#1f4e79') { R(px + 9, py + 8, 2, 1, '#ffd54a'); }
+    R(px + 3, py + 8, 1, 3, '#f0c8a0'); R(px + 12, py + 8, 1, 3, '#f0c8a0');
+    R(px + 5, py + 2, 6, 5, '#f0c8a0');
+    R(px + 5, py + 1, 6, 2, L.hair);
+    if (L.long) { R(px + 4, py + 2, 1, 6, L.hair); R(px + 11, py + 2, 1, 6, L.hair); }
+    if (dir === 'up') R(px + 5, py + 2, 6, 5, L.hair);
+    else {
+      const o = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+      R(px + 6 + o, py + 4, 1, 1, '#222'); R(px + 9 + o, py + 4, 1, 1, '#222');
+      if (L.beard) R(px + 6, py + 6, 4, 1, L.hair);
+    }
+    if (L.hat) { R(px + 3, py + 1, 10, 1, L.hat); R(px + 5, py - 1, 6, 2, L.hat); }
+  }
+  function mark(o, now) {
+    const [x, y] = o.mark, bob = Math.sin(now / 220) * 1.5;
+    const px = x * T + (o.markX || 4) + (o.markX ? 0 : 0), py = y * T - 9 + bob;
+    R(px, py, 8, 9, o.green ? '#2e8b57' : '#ffd54a'); R(px, py, 8, 1, 'rgba(255,255,255,.5)');
+    R(px + 3, py + 1, 2, 5, o.green ? '#fff' : '#1b1b1b'); R(px + 3, py + 7, 2, 1, o.green ? '#fff' : '#1b1b1b');
+  }
+  function nameTag(txt, px, py) {
+    ctx.font = 'bold 4.2px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(txt).width + 4;
+    R(px + 8 - w / 2, py + 15, w, 6, 'rgba(255,255,255,.9)'); ctx.fillStyle = '#1f4e79'; ctx.fillText(txt, px + 8, py + 18.2);
+  }
+  function draw(now) {
+    ctx.setTransform(SC, 0, 0, SC, 0, 0);
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) MAP[y][x] === '#' ? drawWall(x, y) : drawFloor(x, y);
+    sign('BÜRO', 4, 5, 2); sign('BESPRECHUNG', 10, 5, 3); sign('WERKSTATT', 17, 5, 2);
+    sign('PAUSENRAUM', 4, 8, 2); sign('SCHAURAUM', 11, 8, 2); sign('LAGER', 17, 8, 2);
+    drawDecor();
+    const ents = PEOPLE.map(p => ({ y: p.y * T, f: () => drawPerson(p.x * T, p.y * T, p.k, p.dir, 0) }));
+    ents.push({ y: P.py, f: () => drawPerson(P.px, P.py, 'me', P.dir, P.moving ? P.step : 0) });
+    ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
+    PEOPLE.forEach(p => { if (Math.abs(p.x - P.x) + Math.abs(p.y - P.y) <= 2 && !['oma', 'opa'].includes(p.k)) nameTag(NAMES[p.k], p.x * T, p.y * T); });
+    OBJ.forEach(o => { if (o.pend()) mark(o, now); });
+    const o = paused ? null : (P.moving ? null : nearObj());
+    const pr = $('prompt');
+    if (o) { pr.innerHTML = '<b>OK</b>' + o.label; pr.style.display = 'block'; pr.onclick = () => { faceTo(o); o.act(); }; }
+    else pr.style.display = 'none';
+  }
+
+  /* ---------- Oberfläche ---------- */
+  const ov = $('ov'), panel = $('panel');
+  let primary = null;
+  function open(html, center) { paused = true; held.clear(); P.path = []; P.after = null; panel.innerHTML = html; ov.classList.toggle('center', !!center); ov.classList.add('show'); panel.scrollTop = 0; primary = panel.querySelector('[data-primary]'); }
+  function close() { ov.classList.remove('show'); paused = false; primary = null; }
+  function portrait(k) {
+    const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.scale(3, 3);
+    const fr = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const L = LOOK[k]; if (!L) return c;
+    fr(4, 7, 8, 9, L.shirt); fr(5, 2, 6, 5, '#f0c8a0'); fr(5, 1, 6, 2, L.hair);
+    if (L.long) { fr(4, 2, 1, 6, L.hair); fr(11, 2, 1, 6, L.hair); }
+    fr(6, 4, 1, 1, '#222'); fr(9, 4, 1, 1, '#222'); if (L.beard) fr(6, 6, 4, 1, L.hair);
+    if (L.hat) { fr(3, 1, 10, 1, L.hat); fr(5, -1, 6, 2, L.hat); }
+    if (L.shirt === '#1f4e79') fr(9, 8, 2, 1, '#ffd54a');
+    return c;
+  }
+  function talk(lines, done) {
+    let i = 0;
+    const show = () => {
+      const l = lines[i];
+      open(`<div class="who"><span id="pt"></span><b>${NAMES[l.k] || l.k}</b></div><div class="say">${l.t}</div><div class="row"><button class="btn" data-primary>${i < lines.length - 1 ? 'Weiter' : 'OK'}</button></div>`);
+      $('pt').replaceWith(portrait(l.k));
+      primary.onclick = () => { i++; if (i < lines.length) show(); else { close(); done && done(); } };
     };
-    g.addEventListener('click', go);
-    g.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  });
-}
-
-/* ---------------------------------------------------------------- Szenen */
-const BG = {
-  office: `<rect width="160" height="100" fill="#e3ebf4"/><rect y="70" width="160" height="30" fill="#c9a87a"/>
-    <rect x="100" y="14" width="44" height="30" fill="#bfe0ff" stroke="#6b7785" stroke-width="1.5"/><line x1="122" y1="14" x2="122" y2="44" stroke="#6b7785"/>
-    <rect x="20" y="58" width="80" height="6" fill="#8b5a2b"/><rect x="24" y="64" width="4" height="22" fill="#8b5a2b"/><rect x="92" y="64" width="4" height="22" fill="#8b5a2b"/>
-    <rect x="10" y="14" width="30" height="36" fill="#fff" stroke="#6b7785"/><text x="25" y="30" font-size="6" text-anchor="middle" fill="#1f5fa8" font-weight="700">ZIM10</text><text x="25" y="38" font-size="4" text-anchor="middle" fill="#6b7785">GmbH</text>`,
-  site: `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0ff"/><stop offset="1" stop-color="#e5f3ff"/></linearGradient></defs>
-    <rect width="160" height="100" fill="url(#sky)"/><rect y="78" width="160" height="22" fill="#b39a74"/>
-    <rect x="8" y="36" width="14" height="42" fill="#b5523b"/><rect x="138" y="36" width="14" height="42" fill="#b5523b"/>
-    ${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${6 + i * 0.6}" y="${32 + i * 0.2}" width="148" height="3.2" fill="#c98b4a" stroke="#7a4a1e" stroke-width=".4" transform="translate(0 ${i * 0})" opacity="${1 - i * 0.12}"/>`).join('')}
-    <g stroke="#b5523b" stroke-width=".3">${Array.from({ length: 8 }, (_, i) => `<line x1="8" y1="${40 + i * 5}" x2="22" y2="${40 + i * 5}"/><line x1="138" y1="${40 + i * 5}" x2="152" y2="${40 + i * 5}"/>`).join('')}</g>
-    <line x1="140" y1="5" x2="140" y2="36" stroke="#e0a020" stroke-width="2"/><line x1="100" y1="7" x2="158" y2="7" stroke="#e0a020" stroke-width="1.6"/>`,
-  store: `<rect width="160" height="100" fill="#f3efe6"/><rect y="90" width="160" height="10" fill="#9aa3ad"/>
-    ${[22, 58].map(y => `<rect x="3" y="${y + 6}" width="154" height="3" fill="#5c6f82"/><rect x="3" y="${y + 30}" width="154" height="3" fill="#5c6f82"/>`).join('')}
-    ${[3, 41, 79, 117, 154].map(x => `<rect x="${x}" y="24" width="3" height="68" fill="#5c6f82"/>`).join('')}
-    <rect x="110" y="13" width="44" height="9" rx="2" fill="#2e8b57"/><text x="132" y="19.5" font-size="5.5" text-anchor="middle" fill="#fff" font-weight="700">BAUSTOFFE</text>`,
-  show: `<rect width="160" height="100" fill="#f6efe4"/><rect y="78" width="160" height="22" fill="#b8865b"/>
-    <rect x="0" y="0" width="80" height="22" fill="#e2b878"/>${Array.from({ length: 6 }, (_, i) => `<rect x="${4 + i * 13}" y="16" width="6" height="12" fill="#9b6531"/>`).join('')}
-    <rect x="80" y="0" width="80" height="20" fill="#ffffff" stroke="#ddd"/><rect x="78" y="0" width="4" height="100" fill="#d8cdbd"/>
-    <circle cx="120" cy="24" r="3" fill="#ffd54a"/><line x1="120" y1="20" x2="120" y2="22" stroke="#555"/>
-    <text x="40" y="96" text-anchor="middle" font-size="5" fill="#fff">Wohnzimmer</text><text x="120" y="96" text-anchor="middle" font-size="5" fill="#fff">Küche</text>`,
-  mfh: `<rect width="160" height="100" fill="#dfe7ef"/><rect x="10" y="8" width="140" height="90" fill="#f7f3ea" stroke="#6b7785"/>
-    <rect x="10" y="52" width="140" height="6" fill="#b8b8b0"/><rect x="10" y="58" width="140" height="3" fill="#f1d35a"/>
-    <rect x="10" y="61" width="140" height="7" fill="#c98b4a"/>
-    <text x="16" y="16" font-size="4.5" fill="#6b7785">Wohnung oben</text><text x="16" y="74" font-size="4.5" fill="#6b7785">Wohnung unten</text>`
-};
-
-function renderScene(id) {
-  S.place = id; save(); lastView = () => renderScene(id);
-  const p = PLACES[id];
-  const objs = p.objects.map((o, i) => {
-    let cls = 'obj';
-    if (o.card) { if (S.cards.includes(o.card)) cls += ' got'; }
-    else if (o.action === 'final') { if (!allCards()) cls += ' lock'; }
-    else if (o.action === 'zettel') { if (S.zettel) cls += ' got'; }
-    else cls += ' flavor';
-    return `<button class="${cls}" style="left:${o.x}%;top:${o.y}%" data-i="${i}">
-      <span class="ic">${o.icon}</span>${esc(o.label)}${o.action === 'final' && !allCards() ? ' 🔒' : ''}</button>`;
-  }).join('');
-  view.innerHTML = `
-  <section>
-    <div class="scene-top">
-      <button class="btn ghost" id="toMap">🗺️ Zur Karte</button>
-      <h2>${p.icon} ${p.name}</h2>
-      ${countPlace(id) ? `<span class="count">${countPlace(id)} Infos</span>` : ''}
-    </div>
-    <div class="scene">
-      <svg class="bg" viewBox="0 0 160 100" preserveAspectRatio="none">${BG[p.bg]}</svg>
-      <div class="bubble">${p.intro}</div>
-      ${objs}
-    </div>
-  </section>`;
-  document.getElementById('toMap').onclick = () => {
-    if (!S.zettel) { toast('Lies zuerst den Zettel vom Chef.'); return; }
-    tokenPos = p; renderMap();
-  };
-  view.querySelectorAll('.obj').forEach(b => b.onclick = () => useObject(id, p.objects[+b.dataset.i]));
-}
-
-function useObject(placeId, o) {
-  if (o.say) { toast(o.say); return; }
-  if (o.action === 'zettel') { showZettel(); return; }
-  if (o.action === 'final') {
-    if (!allCards()) { toast(`Dir fehlen noch ${CARD_IDS.length - S.cards.length} Infos. Schau auf der Karte, wo noch etwas fehlt.`); return; }
-    renderFinal(); return;
+    show();
   }
-  if (o.card) showCard(o.card, placeId);
-}
-
-function showZettel() {
-  modal(`
-    <h3>Notiz vom Chef</h3>
-    <p>Servus ${esc(S.name.split(' ')[0])},</p>
-    <p>Frau Hofmann baut ein Einfamilienhaus mit Holzbalkendecke über dem Erdgeschoss. Die Balkenlage liegt schon.</p>
-    <p>Jetzt weiß sie nicht, ob die Balken von unten <b>sichtbar</b> bleiben oder <b>verkleidet</b> werden sollen.</p>
-    <p>Sammle alle Infos zu den Schichten. Danach baust du in der Beratungsmappe beide Decken zusammen und gibst ihr eine Empfehlung.</p>
-    <p style="text-align:right">Chef</p>
-    <div class="foot"><button class="btn" data-close>Alles klar</button></div>`, 'zettel');
-  if (!S.zettel) { S.zettel = true; save(); renderScene('buero'); toast('Die Karte ist jetzt offen. Klicke auf „Zur Karte“.'); }
-}
-
-function showCard(cid, placeId) {
-  const c = CARDS[cid], isNew = !S.cards.includes(cid);
-  if (isNew) { S.cards.push(cid); save(); updateHeader(); }
-  modal(`
-    <span class="big">${c.icon}</span>
-    <span class="tag">${c.tag}</span>
-    <h3>${c.title}</h3>
-    ${c.text}
-    <div class="foot"><button class="btn" data-close>${isNew ? '📒 Ins Notizbuch' : 'Schließen'}</button></div>`);
-  if (isNew) {
-    if (placeId) renderScene(placeId);
-    if (allCards()) setTimeout(() => toast('Alle Infos gesammelt! Geh ins Büro zur Beratungsmappe.'), 600);
+  function ask(k, q, opts, right, okT, noT, done) {
+    open(`<div class="who"><span id="pt"></span><b>${NAMES[k]}</b></div><div class="say">${q}</div><div id="opts"></div><div id="fb"></div><div class="row" id="rw"></div>`);
+    $('pt').replaceWith(portrait(k));
+    const box = $('opts');
+    opts.forEach((t, j) => {
+      const b = document.createElement('button'); b.className = 'opt'; b.textContent = t; box.appendChild(b);
+      b.onclick = () => {
+        if (j === right) {
+          box.querySelectorAll('.opt').forEach(x => x.disabled = true); b.classList.add('ok');
+          $('fb').innerHTML = `<div class="fb ok">${okT}</div>`;
+          $('rw').innerHTML = '<button class="btn" data-primary>Weiter</button>'; primary = $('rw').firstChild;
+          primary.onclick = () => { close(); done && done(); };
+        } else { b.classList.add('no'); $('fb').innerHTML = `<div class="fb no">${noT}</div>`; }
+      };
+    });
   }
-}
-
-/* ---------------------------------------------------------------- Notizbuch */
-function renderNotebook() {
-  const back = lastView || renderMap;
-  const byPlace = Object.entries(PLACES).filter(([id]) => CARD_IDS.some(c => CARDS[c].place === id));
-  view.innerHTML = `
-  <div class="panel">
-    <div class="scene-top noprint">
-      <button class="btn ghost" id="back">← Zurück</button>
-      <h2>📒 Notizbuch von ${esc(S.name || '…')}</h2>
-      <button class="btn" id="print">🖨️ Drucken</button>
-    </div>
-    ${byPlace.map(([pid, p]) => `
-      <h3>${p.icon} ${p.name}</h3>
-      <div class="nb-grid">
-        ${CARD_IDS.filter(c => CARDS[c].place === pid).map(cid => {
-          const c = CARDS[cid];
-          return S.cards.includes(cid)
-            ? `<div class="nb"><span class="tag">${c.tag}</span><h4>${c.icon} ${c.title}</h4>${c.text}</div>`
-            : `<div class="nb miss"><h4>❓ Noch nicht gefunden</h4><p>Ort: ${p.name}</p></div>`;
-        }).join('')}
-      </div>`).join('')}
-  </div>`;
-  document.getElementById('back').onclick = () => back();
-  document.getElementById('print').onclick = () => window.print();
-}
-
-/* ---------------------------------------------------------------- Beratungsmappe */
-const STEP_NAMES = ['Küche', 'Wohnzimmer', 'Fragen', 'Empfehlung', 'Urkunde'];
-
-function stepsBar() {
-  return `<div class="steps">${STEP_NAMES.map((n, i) =>
-    `<span class="${i < S.step ? 'ok' : i === S.step ? 'on' : ''}">${i + 1}. ${n}</span>`).join('')}</div>`;
-}
-
-function renderFinal() {
-  lastView = renderFinal;
-  if (S.step === 0) return renderStack('unter');
-  if (S.step === 1) return renderStack('sicht');
-  if (S.step === 2) return renderQuiz();
-  if (S.step === 3) return renderRec();
-  return renderCert();
-}
-
-function layerStyle(l) {
-  const h = Math.round(24 + Math.sqrt(l.mm) * 4.2);
-  let bg = l.c;
-  if (l.c === 'beamsWool') bg = 'repeating-linear-gradient(90deg,#b0703a 0 34px,#f4e08a 34px 110px)';
-  if (l.c === 'beamsOpen') bg = 'repeating-linear-gradient(90deg,#b0703a 0 34px,#ffffff 34px 110px)';
-  if (l.c === 'sand') bg = 'radial-gradient(#b89a5e 1px,#e8d6a6 1.5px) 0 0/6px 6px';
-  return `height:${h}px;background:${bg}`;
-}
-
-function renderStack(key) {
-  const st = STACKS[key];
-  if (!build || build.key !== key) build = { key, stack: [], pool: shuffle(st.layers.map((_, i) => i)), checked: false };
-  const done = build.stack.length === st.layers.length;
-  view.innerHTML = `
-  <div class="panel">
-    ${stepsBar()}
-    <h2 style="margin:4px 0">${st.title} (${st.short})</h2>
-    <p>Klicke die Schichten in der richtigen Reihenfolge an, <b>von oben nach unten</b>. Klickst du eine Schicht im Schnitt an, legst du sie zurück.</p>
-    <div class="builder">
-      <div>
-        <h3 style="margin:6px 0">Material</h3>
-        <div class="pool">${build.pool.map(i => `<button data-p="${i}">${st.layers[i].t}</button>`).join('') || '<p class="side-note">Alles verbaut. Jetzt prüfen.</p>'}</div>
-      </div>
-      <div>
-        <h3 style="margin:6px 0">Schnitt durch die Decke</h3>
-        <div class="section">
-          ${build.stack.map((i, pos) => {
-            const l = st.layers[i];
-            const mark = build.checked ? (i === pos ? ' ok' : ' bad') : '';
-            return `<div class="layer${mark}" data-s="${pos}" style="${layerStyle(l)}"><span class="lab">${l.t}</span></div>`;
-          }).join('')}
-          ${Array.from({ length: st.layers.length - build.stack.length }, () => '<div class="slot"></div>').join('')}
-        </div>
-        <p class="side-note">Oben ist der Fußboden im Obergeschoss, unten die Decke im Erdgeschoss.</p>
-        <p style="margin-top:10px"><button class="btn" id="check" ${done ? '' : 'disabled'}>Prüfen</button>
-          <button class="btn ghost" id="book">📒 Notizbuch</button></p>
-        <div class="msg" id="msg"></div>
-      </div>
-    </div>
-  </div>`;
-  view.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
-    build.pool = build.pool.filter(x => x !== +b.dataset.p); build.stack.push(+b.dataset.p); build.checked = false; renderStack(key);
-  });
-  view.querySelectorAll('[data-s]').forEach(d => d.onclick = () => {
-    const pos = +d.dataset.s, i = build.stack[pos];
-    build.stack.splice(pos, 1); build.pool.push(i); build.checked = false; renderStack(key);
-  });
-  document.getElementById('book').onclick = () => { lastView = renderFinal; renderNotebook(); };
-  document.getElementById('check').onclick = () => {
-    build.checked = true;
-    const right = build.stack.filter((i, pos) => i === pos).length;
-    renderStack(key);
-    const msg = document.getElementById('msg');
-    if (right === st.layers.length) {
-      msg.className = 'msg on good';
-      msg.innerHTML = `Stark, der Aufbau stimmt! <button class="btn" id="next" style="margin-left:10px">Weiter</button>`;
-      document.getElementById('next').onclick = () => { S.step++; save(); build = null; renderFinal(); };
-    } else {
-      S.errors++; save();
-      msg.className = 'msg on bad';
-      msg.textContent = `${right} von ${st.layers.length} Schichten liegen richtig. Klicke die roten Schichten an und lege sie neu.`;
+  function card(title, sub, html, btn, done) {
+    open(`<h2>${title}</h2><div class="sub">${sub}</div>${html}<div class="row"><button class="btn" data-primary>${btn}</button></div>`, true);
+    primary.onclick = () => { close(); done && done(); };
+    return panel;
+  }
+  let toastT = null;
+  function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 2600); }
+  function gain(ids) {
+    const nw = ids.filter(id => !has(id));
+    nw.forEach(id => S.notes.push(id)); S.notes.sort((a, b) => a - b);
+    if (nw.length) {
+      toast(nw.length === 1 ? 'Neue Notiz: ' + NOTES[nw[0] - 1].t : nw.length + ' neue Notizen im Notizbuch');
+      $('bNotes').textContent = 'Notizbuch ' + S.notes.length + '/8';
+      save();
+      if (allNotes() && S.stack && S.family === 0) setTimeout(() => toast('Alles beisammen. Familie Hofmann wartet im Besprechungsraum!'), 2800);
     }
-  };
-}
-
-let quizOrder = null;
-function renderQuiz() {
-  const k = S.quizIdx;
-  if (k >= QUIZ.length) { S.step = 3; save(); return renderRec(); }
-  const item = QUIZ[k];
-  if (!quizOrder || quizOrder.k !== k) quizOrder = { k, opts: shuffle([item.a, ...item.o]) };
-  view.innerHTML = `
-  <div class="panel">
-    ${stepsBar()}
-    <p class="side-note">Frage ${k + 1} von ${QUIZ.length}</p>
-    <h2 style="margin:4px 0 6px">${item.q}</h2>
-    <div class="opts">${quizOrder.opts.map((o, i) => `<button data-o="${i}">${o}</button>`).join('')}</div>
-    <div class="msg" id="msg"></div>
-    <p style="margin-top:12px"><button class="btn ghost" id="book">📒 Notizbuch</button></p>
-  </div>`;
-  document.getElementById('book').onclick = () => { lastView = renderFinal; renderNotebook(); };
-  view.querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
-    const txt = quizOrder.opts[+b.dataset.o], msg = document.getElementById('msg');
-    if (txt === item.a) {
-      b.classList.add('right');
-      view.querySelectorAll('[data-o]').forEach(x => x.disabled = true);
-      msg.className = 'msg on good'; msg.textContent = 'Richtig!';
-      S.quizIdx++; save();
-      setTimeout(renderQuiz, 900);
-    } else {
-      if (!b.classList.contains('wrong')) { S.errors++; save(); }
-      b.classList.add('wrong'); b.disabled = true;
-      msg.className = 'msg on bad';
-      msg.innerHTML = `Noch nicht. Schau im Notizbuch bei <b>„${item.hint}“</b> nach.`;
-    }
-  });
-}
-
-function renderRec() {
-  view.innerHTML = `
-  <div class="panel">
-    ${stepsBar()}
-    <h2 style="margin:4px 0">Deine Empfehlung an Frau Hofmann</h2>
-    <p>Schreib Frau Hofmann in zwei bis drei Sätzen, welche Decke du ihr empfiehlst. Begründe mit den Schichten.</p>
-    <p class="side-note">Satzanfänge, wenn du sie brauchst. „Ich empfehle Ihnen …, weil …“ · „Bei dieser Decke sorgt … für …“ · „Wenn Sie die Balken sehen möchten, …“</p>
-    <textarea id="rec" maxlength="800">${esc(S.rec)}</textarea>
-    <p class="side-note" id="len"></p>
-    <p><button class="btn" id="send">Abschicken</button></p>
-  </div>`;
-  const ta = document.getElementById('rec'), len = document.getElementById('len');
-  const upd = () => { len.textContent = ta.value.trim().length < 80 ? `Noch etwas mehr schreiben (${ta.value.trim().length} von mindestens 80 Zeichen).` : 'Passt.'; S.rec = ta.value; save(); };
-  ta.oninput = upd; upd();
-  document.getElementById('send').onclick = () => {
-    if (ta.value.trim().length < 80) { toast('Schreib bitte zwei bis drei ganze Sätze.'); return; }
-    S.rec = ta.value.trim(); S.step = 4; S.done = true;
-    S.finishedAt = new Date().toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-    save(); renderCert();
-  };
-}
-
-function renderCert() {
-  view.innerHTML = `
-  <div class="panel">
-    <div class="noprint">${stepsBar()}</div>
-    <div class="cert">
-      <div style="font-size:50px">🏆</div>
-      <h2>Beratung abgeschlossen</h2>
-      <p style="font-size:22px;margin:6px 0"><b>${esc(S.name)}</b></p>
-      <p>${S.finishedAt}</p>
-      <p>Infos gesammelt ${S.cards.length} / ${CARD_IDS.length} · Fehlversuche ${S.errors}</p>
-      <blockquote>${esc(S.rec).replace(/\n/g, '<br>')}</blockquote>
-      <p>Zeig diese Seite deiner Lehrkraft.</p>
-    </div>
-    <p class="noprint" style="margin-top:14px">
-      <button class="btn" onclick="window.print()">🖨️ Drucken</button>
-      <button class="btn ghost" id="book">📒 Notizbuch</button>
-    </p>
-  </div>`;
-  document.getElementById('book').onclick = () => { lastView = renderCert; renderNotebook(); };
-}
-
-/* ---------------------------------------------------------------- Navigation */
-document.getElementById('btnMap').onclick = () => {
-  if (!S.name) return renderStart();
-  if (!S.zettel) { toast('Lies zuerst den Zettel vom Chef im Büro.'); return renderScene('buero'); }
-  renderMap();
-};
-document.getElementById('btnBook').onclick = () => { if (!S.name) return renderStart(); renderNotebook(); };
-document.getElementById('reset').onclick = () => {
-  if (confirm('Spielstand wirklich löschen und neu anfangen?')) {
-    try { localStorage.removeItem(KEY); } catch (e) {}
-    S = fresh(); build = null; quizOrder = null; tokenPos = null; updateHeader(); renderStart();
   }
-};
+  function notebook() {
+    let h = '<h2>Notizbuch</h2><div class="sub">' + S.notes.length + ' von 8 Notizen gesammelt. Übertrage das Wichtigste auf dein Arbeitsblatt.</div>';
+    NOTES.forEach(n => {
+      h += has(n.id) ? `<div class="note"><b>${n.id}  ${n.t}</b>${n.n}</div>` : `<div class="note miss"><b>${n.id}  noch offen</b>Tipp: ${n.w}</div>`;
+    });
+    h += `<div class="note ${S.stack ? '' : 'miss'}"><b>Schichten stapeln</b>${S.stack ? 'Erledigt bei Sabine im Lager.' : 'Noch offen. Sabine im Lager wartet auf dich.'}</div>`;
+    h += '<div class="row"><button class="btn ghost" id="reset">Neu starten</button><button class="btn" data-primary>Zurück zum Rundgang</button></div>';
+    open(h, true);
+    primary.onclick = close;
+    $('reset').onclick = () => { if (confirm('Wirklich von vorne beginnen? Alle Notizen werden gelöscht.')) { try { localStorage.removeItem('zim10deckeV2'); } catch (e) { } location.reload(); } };
+  }
+  const AUFTRAG = 'Familie Hofmann baut ihr Haus um. Oben wohnt künftig die Familie, unten die Großeltern in ihrer eigenen Wohnung. Oben kommt eine Fußbodenheizung rein. Die Familie kennt sich mit Holzbalkendecken nicht aus und will wissen, was bei der Decke dazwischen möglich ist. Sie wartet im Besprechungsraum. Hör dich vorher im Betrieb um und sammle deine Notizen. Thomas ist in der Werkstatt, Sabine im Lager.';
+  function auftrag(first) {
+    open(`<div class="who"><span id="pt"></span><b>Nachricht vom Chef</b></div><div class="say">${first ? 'Servus und willkommen bei der ZIM10 GmbH! ' : ''}${AUFTRAG}</div><div class="row"><button class="btn" data-primary>${first ? 'Los geht’s' : 'OK'}</button></div>`, true);
+    $('pt').replaceWith(portrait('chef'));
+    primary.onclick = () => { close(); if (first) { S.intro = true; save(); } };
+  }
 
-updateHeader();
-if (!S.name) renderStart();
-else if (S.done) renderCert();
-else if (S.place) renderScene(S.place);
-else renderScene('buero');
+  /* ---------- Stationen ---------- */
+  function nextHint() {
+    const miss = NOTES.filter(n => !has(n.id));
+    if (miss.length) return 'Dir fehlen noch ' + miss.length + ' Notizen. Schau mal hier vorbei: ' + [...new Set(miss.map(n => n.w))].join(', ') + '.';
+    if (!S.stack) return 'Sabine im Lager wollte dir noch etwas zeigen.';
+    if (S.family < 4) return 'Super, du hast alles beisammen. Familie Hofmann wartet im Besprechungsraum.';
+    return 'Gute Beratung! Jetzt skizzierst du den Aufbau auf deinem Arbeitsblatt.';
+  }
+  function talkChef() { talk([{ k: 'chef', t: nextHint() }]); }
+
+  function talkThomas() {
+    if (has(3)) { talk([{ k: 'thomas', t: 'Denk an die Schallbrücken! Und schau ruhig noch bei Sabine im Lager vorbei, die hat alles schön sortiert.' }]); return; }
+    talk([
+      { k: 'thomas', t: 'Servus! Du bist also der Neue. Der Chef hat erzählt, du berätst die Hofmanns wegen ihrer Decke.' },
+      { k: 'thomas', t: 'Dann pass auf Schallbrücken auf. Das sind starre Verbindungen, über die der Schall an der Dämmung vorbeiläuft. Schon eine einzige macht viel kaputt.' },
+      { k: 'thomas', t: 'Die erste Falle ist der Estrich. Berührt er die Wand, läuft der Trittschall über die Wand ins Erdgeschoss. Deshalb stellen wir rundum einen Randdämmstreifen auf.' },
+      { k: 'thomas', t: 'Die zweite Falle ist die Unterdecke. Schraubst du die Lattung direkt an die Balken, wandert der Schall einfach mit. Darum hängen wir sie an Federbügeln ab.' }
+    ], () => ask('thomas', 'Kurze Frage an dich. Angenommen, wir vergessen beim Estrich den Randdämmstreifen. Was passiert?',
+      ['Nichts, der Estrich ist ja schwer genug.', 'Es entsteht eine Schallbrücke. Der Trittschall läuft über die Wand nach unten.', 'Die Fußbodenheizung wird nicht mehr richtig warm.'], 1,
+      'Genau! Merk dir das für die Beratung.', 'Nicht ganz. Denk an die starre Verbindung zwischen Estrich und Wand.',
+      () => { S.thomasQ = true; gain([3]); }));
+  }
+  function readWand() {
+    card('Infowand im Flur', 'Zwei Aushänge zum Schallschutz bei Decken',
+      `<div class="cards">
+        <div class="card paper"><h3>Luftschall und Trittschall</h3>
+          <p>Luftschall entsteht durch Sprache, Musik und Fernseher. Er bringt die Decke zum Schwingen. Dagegen hilft <b>Masse</b>. Je schwerer und dichter eine Schicht ist, desto weniger Schall kommt durch. Schwere Schichten sind zum Beispiel Zementestrich und Betonplatten.</p>
+          <p>Trittschall entsteht durch Schritte, Stühlerücken oder herunterfallende Dinge. Er geht direkt in die Decke. Dagegen helfen <b>federnde und trennende Schichten</b>. Dazu gehören die Trittschalldämmung unter dem schwimmenden Estrich und eine Unterdecke, die an Federbügeln hängt.</p></div>
+        <div class="card paper"><h3>Wohnungstrenndecke</h3>
+          <p>Trennt eine Decke zwei Wohnungen, ist sie eine Wohnungstrenndecke. Das gilt auch, wenn unten die eigenen Großeltern wohnen. Dann gelten strengere Werte als im Einfamilienhaus.</p>
+          <ul><li>Luftschalldämm-Maß <b>R'w mindestens 54 dB</b>. Hier ist ein hoher Wert gut.</li>
+          <li>Norm-Trittschallpegel <b>L'n,w höchstens 50 dB</b>. Hier ist ein niedriger Wert gut.</li></ul>
+          <p>Die Werte sind Mindestanforderungen nach DIN 4109-1.</p></div>
+      </div>`, 'In mein Notizbuch', () => gain([1, 2]));
+  }
+  function readHeft() {
+    card('Fachzeitschrift „Holzbau heute“', 'Liegt aufgeschlagen auf dem Tisch im Pausenraum',
+      `<div class="cards">
+        <div class="card paper"><h3>Brandschutz bei Holzbalkendecken</h3>
+          <p>Holzbalkendecken müssen mindestens die Feuerwiderstandsklasse <b>F30</b> erreichen. Die Decke muss einem Brand also mindestens <b>30 Minuten</b> standhalten.</p>
+          <p>Bei der abgehängten Decke schützt die <b>Gipsplatte</b> die Balken von unten. Gips brennt nicht.</p>
+          <p>Bei sichtbaren Balken fehlt dieser Schutz. Die Balken brauchen deshalb einen <b>ausreichend großen Querschnitt</b>. Sie brennen außen langsam an, der Kern trägt weiter.</p>
+          <p>Zementestrich brennt nicht. OSB-Platten und Bretter sind brennbar.</p></div>
+        <div class="card"><h3>Übrigens</h3>
+          <p>Neben der Holzbalkendecke gibt es auch Massivholzdecken, zum Beispiel aus Brettsperrholz oder Brettstapelholz. Sie bestehen aus vollen Holzlagen statt aus einzelnen Balken. Für Familie Hofmann bleiben wir bei der Holzbalkendecke.</p></div>
+      </div>`, 'In mein Notizbuch', () => gain([4]));
+  }
+  const REGAL = {
+    1: ['Regal 1. Fußboden', [['Bodenbelag', '20 mm', 'Nutzschicht, schützt den Estrich', '#b9b9b9'], ['Zementestrich', '50 mm', 'schwer, verteilt die Last, nimmt die Rohre der Fußbodenheizung auf', '#d8d2c4'], ['Trennlage aus PE-Folie', '', 'hält die Nässe des frischen Estrichs von der Dämmung fern', '#3a3a3a'], ['Trittschalldämmung', '30 mm', 'federnd, darauf schwimmt der Estrich', '#9cc27a'], ['Randdämmstreifen', '8 mm', 'läuft rundum an der Wand und trennt Estrich und Belag von der Wand', '#ffffff']], 5],
+    2: ['Regal 2. Masse und Tragwerk', [['Betonplatten', '50 mm', 'zusätzliche Masse gegen Luftschall, wichtig für die Wohnungstrenndecke', '#9ea4ab'], ['OSB-Platte', '22 mm', 'trägt den Fußbodenaufbau, bei der abgehängten Decke', '#d7b06a'], ['Sichtschalung', '25 mm', 'statt OSB, wenn die Balken sichtbar bleiben, von unten zu sehen', '#e2c08a'], ['Holzbalken', 'z. B. 12/22 cm', 'tragen die Decke und leiten die Lasten in die Wände', '#c98d4b']], 6],
+    3: ['Regal 3. Unterdecke', [['Hohlraumdämmung', '100 mm', 'liegt zwischen den Balken und schluckt Schall im Hohlraum', '#e8d36a'], ['Federbügel mit Lattung', '24 mm', 'hängen die Unterdecke federnd ab, keine Schallbrücke', '#7a5a3a'], ['Gipsplatte', '12,5 mm', 'bringt Masse nach unten und schützt die Balken im Brandfall', '#f1f1f1']], 7]
+  };
+  function readRegal(n) {
+    const [t, items, note] = REGAL[n];
+    let h = '<ul class="layers">' + items.map(i => `<li><span class="sw" style="background:${i[3]}"></span><div><b>${i[0]}</b>${i[1] ? ' · ' + i[1] : ''}<br><span style="color:#5b6573">${i[2]}</span></div></li>`).join('') + '</ul>';
+    if (n === 3) h += '<p class="sub">Die Unterdecke gibt es nur bei der abgehängten Decke.</p>';
+    card(t, 'Sabine hat das Lager nach Material sortiert', h, 'In mein Notizbuch', () => { gain([note]); if (has(5) && has(6) && has(7) && !S.stack) setTimeout(() => toast('Alle Regale gesehen. Sprich jetzt mit Sabine.'), 2700); });
+  }
+  function talkSabine() {
+    if (S.stack) { talk([{ k: 'sabine', t: 'Das Stapeln hat super geklappt. Viel Erfolg bei den Hofmanns!' }]); return; }
+    if (!(has(5) && has(6) && has(7))) {
+      talk([{ k: 'sabine', t: 'Hallo! Hier im Lager liegt alles, was wir für eine Holzbalkendecke brauchen. Ich habe es nach Material sortiert.' },
+      { k: 'sabine', t: 'Schau dir die drei Regale an der Wand an. Dann komm wieder zu mir, ich habe eine kleine Aufgabe für dich.' }]); return;
+    }
+    talk([{ k: 'sabine', t: 'Du hast dir alle Regale angesehen. Jetzt du! Stapel die Schichten einer abgehängten Decke in der richtigen Reihenfolge. Fang oben beim Fußboden an.' }], stackGame);
+  }
+  function stackGame() {
+    const order = STACK.map((n, i) => i).sort(() => Math.random() - .5);
+    let next = 0;
+    open(`<h2>Schichten stapeln</h2><div class="sub">Tippe die Schichten der abgehängten Decke von oben nach unten an.</div>
+      <div class="stackwrap"><div class="pile" id="pile"></div><div><b>Deine Decke</b><div class="stack" id="stk"><div style="color:#8a929c;font-weight:400">oben (Fußboden)</div></div></div></div>
+      <div id="fb"></div><div class="row" id="rw"></div>`, true);
+    const pile = $('pile');
+    order.forEach(i => {
+      const b = document.createElement('button'); b.textContent = STACK[i]; pile.appendChild(b);
+      b.onclick = () => {
+        if (i === next) {
+          b.remove();
+          const d = document.createElement('div'); d.style.background = STACK_COL[i]; if (i === 2 || i === 7) d.style.color = '#fff'; d.textContent = (i + 1) + '  ' + STACK[i]; $('stk').appendChild(d);
+          next++; $('fb').innerHTML = '';
+          if (next === STACK.length) {
+            $('fb').innerHTML = '<div class="fb ok">Perfekt! Den Randdämmstreifen stellen wir rundum an der Wand auf. Er liegt deshalb nicht im Stapel.</div>';
+            $('rw').innerHTML = '<button class="btn" data-primary>Fertig</button>'; primary = $('rw').firstChild;
+            primary.onclick = () => { close(); S.stack = true; save(); toast('Stapeln erledigt'); if (allNotes()) setTimeout(() => toast('Alles beisammen. Familie Hofmann wartet im Besprechungsraum!'), 2700); };
+          }
+        } else {
+          b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+          $('fb').innerHTML = `<div class="fb no">${next === 0 ? 'Das liegt nicht ganz oben. Womit beginnt der Fußboden?' : 'Das liegt nicht direkt unter „' + STACK[next - 1] + '“. Schau in deine Notizen.'}</div>`;
+        }
+      };
+    });
+  }
+  function sectionCanvas(kind) {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 200;
+    const g = c.getContext('2d'); const fr = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    fr(0, 0, 360, 200, '#fff');
+    fr(0, 0, 40, 200, '#cfc6b8'); g.save(); g.beginPath(); g.rect(0, 0, 40, 200); g.clip(); g.strokeStyle = '#9b9182'; for (let i = -40; i < 240; i += 10) { g.beginPath(); g.moveTo(0, i); g.lineTo(40, i - 40); g.stroke(); } g.restore();
+    let y = 20; const X = 44, W = 300;
+    const lay = (h, col) => { fr(X, y, W, h, col); g.strokeStyle = '#333'; g.strokeRect(X + .5, y + .5, W - 1, h - 1); y += h; };
+    lay(8, '#b9b9b9'); lay(20, '#d8d2c4'); for (let i = 0; i < 4; i++) { g.strokeStyle = '#c0504d'; g.beginPath(); g.arc(X + 40 + i * 70, y - 10, 4, 0, 7); g.stroke(); }
+    fr(X, y, W, 2, '#222'); y += 2; lay(12, '#9cc27a'); lay(20, '#9ea4ab');
+    if (kind === 'bek') {
+      lay(9, '#d7b06a'); const yb = y;
+      [60, 200].forEach(bx => { fr(X + bx, yb, 48, 88, '#c98d4b'); g.strokeStyle = '#333'; g.strokeRect(X + bx + .5, yb + .5, 47, 87); });
+      fr(X, yb + 48, 60, 40, '#e8d36a'); fr(X + 108, yb + 48, 92, 40, '#e8d36a'); fr(X + 248, yb + 48, 52, 40, '#e8d36a');
+      fr(X + 78, yb + 88, 12, 6, '#222'); fr(X + 218, yb + 88, 12, 6, '#222'); y = yb + 94; lay(10, '#7a5a3a'); lay(6, '#f1f1f1');
+    } else {
+      lay(10, '#e2c08a'); const yb = y;
+      [40, 160, 260].forEach(bx => { fr(X + bx, yb, 40, 80, '#c98d4b'); g.strokeStyle = '#333'; g.strokeRect(X + bx + .5, yb + .5, 39, 79); });
+    }
+    fr(X - 4, 20, 4, 62, '#f5f5f5'); g.strokeStyle = '#333'; g.strokeRect(X - 3.5, 20.5, 3, 61);
+    return c;
+  }
+  function readMuster() {
+    const p = card('Musterwand im Schauraum', 'Zwei Mustertafeln, die wir Kunden zeigen',
+      `<div class="cards">
+        <div class="card"><h3>Abgehängte Decke</h3><span id="c1"></span>
+          <p>Unter den Balken hängt eine Unterdecke aus Gipsplatten an Federbügeln. Von unten ist eine glatte, weiße Decke zu sehen.</p>
+          <ul><li>Besserer Schallschutz durch Hohlraumdämmung und Federbügel</li><li>Besserer Brandschutz durch die Gipsplatte</li><li>Leitungen und Lampen verschwinden im Hohlraum</li><li>Das Holz ist nicht mehr zu sehen</li><li>Etwas weniger Raumhöhe und mehr Arbeit</li></ul></div>
+        <div class="card"><h3>Decke mit sichtbaren Balken</h3><span id="c2"></span>
+          <p>Balken und Sichtschalung bleiben von unten zu sehen. Der Fußbodenaufbau oben ist gleich.</p>
+          <ul><li>Warme Holzoptik, die Arbeit des Zimmerers bleibt sichtbar</li><li>Etwas mehr Raumhöhe</li><li>Schallschutz schwächer, weil Unterdecke und Hohlraumdämmung fehlen</li><li>Brandschutz nur über große Balkenquerschnitte</li><li>Leitungen sind schwerer zu verstecken</li></ul></div>
+      </div>
+      <p class="sub">Dazwischen gibt es die halbverdeckte Decke. Dort werden nur die Felder zwischen den Balken verkleidet.</p>`, 'In mein Notizbuch', () => gain([8]));
+    $('c1').replaceWith(sectionCanvas('bek')); $('c2').replaceWith(sectionCanvas('sicht'));
+  }
+
+  /* ---------- Beratung ---------- */
+  function talkFamily() {
+    if (!(allNotes() && S.stack)) {
+      const fehlt = 8 - S.notes.length;
+      talk([{ k: 'herr', t: 'Hallo! Schön, dass du da bist. Lass dir ruhig Zeit und hör dich erst im Betrieb um. Wir trinken solange einen Kaffee.' },
+      { k: 'frau', t: fehlt > 0 ? 'Dir fehlen noch ' + fehlt + ' Notizen. Schau in dein Notizbuch, da steht, wo du noch hin musst.' : 'Sabine aus dem Lager hat übrigens nach dir gefragt.' }]);
+      return;
+    }
+    if (S.family >= 4) { endScreen(); return; }
+    talk([{ k: 'herr', t: 'Da bist du ja! Wir haben uns schon ein bisschen umgehört, aber ehrlich gesagt verstehen wir nur Bahnhof.' },
+    { k: 'frau', t: 'Uns haben schon viele etwas erzählt. Erklär uns doch erst mal, was welche Maßnahme eigentlich bringt.' }], quiz);
+  }
+  function quiz() {
+    let h = '<h2>Was bringt was?</h2><div class="sub">Tippe an, was die Maßnahme bewirkt. In einer Zeile können auch zwei Felder richtig sein.</div><table class="quiz"><tr><th>Maßnahme</th><th>Schall</th><th>Brand</th><th>keine</th></tr>';
+    QUIZ.forEach((q, i) => { h += `<tr id="q${i}"><td>${q[0]}</td>` + [0, 1, 2].map(j => `<td><button class="tg" data-i="${i}" data-j="${j}"></button></td>`).join('') + '</tr>'; });
+    h += '</table><div id="fb"></div><div class="row" id="rw"><button class="btn" data-primary>Prüfen</button></div>';
+    open(h, true);
+    const val = QUIZ.map(() => [0, 0, 0]);
+    panel.querySelectorAll('.tg').forEach(b => b.onclick = () => {
+      const i = +b.dataset.i, j = +b.dataset.j; val[i][j] ^= 1;
+      if (j === 2 && val[i][2]) { val[i][0] = val[i][1] = 0; } else if (j < 2 && val[i][j]) val[i][2] = 0;
+      for (let k = 0; k < 3; k++) { const t = panel.querySelector(`.tg[data-i="${i}"][data-j="${k}"]`); t.classList.toggle('on', !!val[i][k]); t.textContent = val[i][k] ? '✓' : ''; }
+      $('q' + i).className = '';
+    });
+    primary.onclick = () => {
+      let wrong = 0;
+      QUIZ.forEach((q, i) => { const ok = q[1].every((v, j) => v === val[i][j]); $('q' + i).className = ok ? 'ok' : 'no'; if (!ok) wrong++; });
+      if (wrong) { $('fb').innerHTML = `<div class="fb no">${wrong} ${wrong === 1 ? 'Zeile stimmt' : 'Zeilen stimmen'} noch nicht. Schau in deine Notizen und versuch es nochmal.</div>`; return; }
+      $('fb').innerHTML = '<div class="fb ok">Alles richtig! Frau Hofmann nickt zufrieden.</div>';
+      primary.textContent = 'Weiter'; primary.onclick = () => { close(); S.family = 1; save(); grosseltern(); };
+    };
+  }
+  function grosseltern() {
+    ask('oma', 'Und wir unten? Hören wir dann jeden Schritt von den Enkeln?',
+      ['Holzdecken sind immer laut, da kann man nichts machen.', 'Die Decke trennt zwei Wohnungen. Sie muss deshalb strenge Schallwerte schaffen. Mit dem passenden Aufbau hört ihr nur noch wenig.', 'Das hängt nur davon ab, ob oben ein Teppich liegt.'], 1,
+      'Da bin ich aber beruhigt.', 'Hm, so ganz glaube ich das nicht. Denk an die Wohnungstrenndecke.',
+      () => ask('opa', 'Und wenn es mal brennt? Holz brennt doch.',
+        ['Holz brennt sofort durch, da hilft gar nichts.', 'Brandschutz ist bei Holzdecken nicht vorgeschrieben.', 'Die Decke muss 30 Minuten standhalten (F30). Dafür sorgt die Gipsplatte oder ein großer Balkenquerschnitt.'], 2,
+        'Gut zu wissen. Das wusste ich nicht.', 'Das stimmt so nicht. Schau in deine Notiz zum Brandschutz.',
+        () => { S.family = 2; save(); empfehlung(); }));
+  }
+  function empfehlung() {
+    open(`<div class="who"><span id="pt"></span><b>Herr Hofmann</b></div><div class="say">Jetzt die große Frage. Was empfiehlst du uns? Sollen die Balken sichtbar bleiben, oder hängen wir die Decke ab?</div>
+      <div class="choice"><button id="cb"><b>Abgehängte Decke</b>Mehr Schall- und Brandschutz, glatte Decke, das Holz verschwindet.</button>
+      <button id="cs"><b>Sichtbare Balken</b>Warme Holzoptik, weniger Schall- und Brandschutz.</button></div>`, true);
+    $('pt').replaceWith(portrait('herr'));
+    $('cb').onclick = () => { close(); S.choice = 'bek'; S.family = 3; save(); reaktion(); };
+    $('cs').onclick = () => { close(); S.choice = 'sicht'; S.family = 3; save(); reaktion(); };
+  }
+  function reaktion() {
+    const L = S.choice === 'bek' ? [
+      { k: 'frau', t: 'Schade um das schöne Holz. Aber für Oma und Opa wird es unten ruhiger und sicherer.' },
+      { k: 'opa', t: 'Das gefällt mir. Mit Hohlraumdämmung, Federbügeln und Gipsplatte hören wir kaum noch etwas.' },
+      { k: 'herr', t: 'Und die Leitungen für die Lampen verschwinden in der Decke. Das klingt vernünftig. Danke für die Beratung!' }
+    ] : [
+      { k: 'herr', t: 'Die Balken gefallen uns richtig gut. Genau dafür sind wir zu einer Zimmerei gegangen.' },
+      { k: 'oma', t: 'Uns ist klar, dass es unten etwas lauter sein kann als mit einer abgehängten Decke. Betonplatten und schwerer Estrich helfen aber schon viel.' },
+      { k: 'frau', t: 'Ob die Werte für die Wohnungstrenndecke reichen und die Balken für den Brandschutz groß genug sind, rechnet der Planer nach. Danke für die ehrliche Beratung!' }
+    ];
+    talk(L, () => { S.family = 4; save(); endScreen(); });
+  }
+  function endScreen() {
+    const bek = S.choice === 'bek', L = bek ? LAYERS_BEK : LAYERS_SICHT;
+    let h = `<h2>Auftrag erledigt!</h2><div class="sub">Eure Empfehlung: ${bek ? 'abgehängte Decke' : 'Decke mit sichtbaren Balken'}</div>
+      <div class="card"><b>Dein Deckenaufbau von oben nach unten</b><ul class="layers">` +
+      L.map(l => `<li><span class="sw" style="background:${l[2]}"></span><div><b>${l[0]}</b>${l[1] ? ' · ' + l[1] : ''}</div></li>`).join('') +
+      `<li><span class="sw" style="background:#fff"></span><div><b>Randdämmstreifen</b> · 8 mm, rundum an der Wand</div></li></ul></div>
+      <p style="font-size:18px;line-height:1.45"><b>Jetzt bist du dran.</b> Skizziere diesen Aufbau auf dem Arbeitsblatt in Aufgabe 4. Deine Begründung trägst du gleich mündlich vor.</p>
+      <div class="row"><button class="btn ghost" id="other">Andere Empfehlung ausprobieren</button><button class="btn ghost" id="nb">Notizbuch</button><button class="btn" data-primary>Fertig</button></div>`;
+    open(h, true);
+    primary.onclick = close;
+    $('nb').onclick = notebook;
+    $('other').onclick = () => { close(); S.family = 2; save(); empfehlung(); };
+  }
+
+  /* ---------- Eingabe ---------- */
+  const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+  window.addEventListener('keydown', e => {
+    if (ov.classList.contains('show')) {
+      if ((e.key === 'Enter' || e.key === ' ') && primary && document.activeElement === document.body) { e.preventDefault(); primary.click(); }
+      if (e.key === 'Escape' && !primary) close();
+      return;
+    }
+    if (KEYS[e.key]) { e.preventDefault(); held.add(KEYS[e.key]); P.path = []; P.after = null; }
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'e' || e.key === 'E') { e.preventDefault(); interact(); }
+  });
+  window.addEventListener('keyup', e => { if (KEYS[e.key]) held.delete(KEYS[e.key]); });
+  document.querySelectorAll('.dpad button').forEach(b => {
+    const d = b.dataset.d;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); P.path = []; P.after = null; held.add(d); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => held.delete(d)));
+  });
+  $('aBtn').addEventListener('click', interact);
+  cv.addEventListener('pointerdown', e => {
+    const r = cv.getBoundingClientRect();
+    const tx = Math.floor((e.clientX - r.left) / r.width * COLS), ty = Math.floor((e.clientY - r.top) / r.height * ROWS);
+    goTo(tx, ty);
+  });
+  $('bNotes').onclick = () => { if (!ov.classList.contains('show')) notebook(); };
+  $('bAuftrag').onclick = () => { if (!ov.classList.contains('show')) auftrag(false); };
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+  window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+
+  /* ---------- Start ---------- */
+  load();
+  $('bNotes').textContent = 'Notizbuch ' + S.notes.length + '/8';
+  onArrive();
+  requestAnimationFrame(update);
+  if (!S.intro) auftrag(true);
+  window.__game = { S, P, OBJ, goTo, interact, notebook };
+})();
